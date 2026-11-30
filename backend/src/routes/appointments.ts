@@ -44,6 +44,16 @@ function overlaps(startA: number, durationA: number, startB: number, durationB: 
   return startA < startB + durationB && startB < startA + durationA;
 }
 
+// domingo so e aceito se o estudio ligou "permitir agendamentos no domingo"
+async function domingoBloqueado(userId: string, date: string): Promise<boolean> {
+  if (new Date(`${date}T12:00:00Z`).getUTCDay() !== 0) return false;
+  const settings = await prisma.settings.findUnique({
+    where: { userId },
+    select: { prefAllowSunday: true },
+  });
+  return settings?.prefAllowSunday === false;
+}
+
 function formatAppointment(apt: any) {
   const services = (apt.services ?? []).map((as: any) => ({
     id: as.serviceId,
@@ -113,6 +123,11 @@ router.post("/", async (req: AuthRequest, res: Response): Promise<void> => {
   }
 
   const { client_id, service_ids, date, time, notes } = parse.data;
+
+  if (await domingoBloqueado(req.userId!, date)) {
+    res.status(400).json({ error: "Agendamentos no domingo estão desativados nas preferências" });
+    return;
+  }
 
   const [client, services] = await Promise.all([
     prisma.client.findFirst({ where: { id: client_id, userId: req.userId! } }),
@@ -197,6 +212,11 @@ router.put("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
   const data = parse.data;
   const newDate = data.date ?? existing.date;
   const newTime = data.time ?? existing.time;
+
+  if (newDate !== existing.date && (await domingoBloqueado(req.userId!, newDate))) {
+    res.status(400).json({ error: "Agendamentos no domingo estão desativados nas preferências" });
+    return;
+  }
 
   let totalDuration = existing.duration;
   let newServiceIds: string[] | null = null;

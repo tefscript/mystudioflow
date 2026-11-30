@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { PageHeader, PrimaryButton } from "@/components/AppShell";
 import { statusLabels, statusStyles } from "@/lib/mock-data";
-import { appointmentsApi, clientsApi, servicesApi } from "@/lib/api";
+import { appointmentsApi, clientsApi, servicesApi, settingsApi } from "@/lib/api";
 import type { Appointment, Client, Service } from "@/lib/api";
 import {
   ChevronLeft,
@@ -1017,8 +1017,14 @@ function AppointmentModal({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [clients, setClients] = useState<Client[]>([]);
   const [services, setServices] = useState<Service[]>([]);
+  // preferencia "mostrar valores na agenda"; na duvida mostra
+  const [showValues, setShowValues] = useState(true);
 
   useEffect(() => {
+    settingsApi
+      .get()
+      .then((s) => setShowValues(s.pref_show_values))
+      .catch(() => {});
     clientsApi
       .list()
       .then(setClients)
@@ -1132,8 +1138,9 @@ function AppointmentModal({
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium truncate">{s.name}</p>
                         <p className="text-xs text-brand-900/50">
-                          {s.duration} min • R${" "}
-                          {Number(s.price).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                          {s.duration} min
+                          {showValues &&
+                            ` • R$ ${Number(s.price).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`}
                         </p>
                       </div>
                     </label>
@@ -1147,8 +1154,9 @@ function AppointmentModal({
                   {selectedServices.length} procedimento{selectedServices.length > 1 ? "s" : ""}
                 </span>
                 <span>
-                  {totalDuration} min • R${" "}
-                  {totalPrice.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                  {totalDuration} min
+                  {showValues &&
+                    ` • R$ ${totalPrice.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`}
                 </span>
               </div>
             )}

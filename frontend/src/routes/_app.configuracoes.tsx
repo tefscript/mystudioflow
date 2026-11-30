@@ -6,7 +6,6 @@ import type { Settings, User } from "@/lib/api";
 import {
   User as UserIcon,
   MessageCircle,
-  Bell,
   Sliders,
   Loader2,
   AlertCircle,
@@ -23,7 +22,6 @@ const sections = [
   { id: "perfil", label: "Perfil", icon: UserIcon },
   { id: "whatsapp", label: "WhatsApp", icon: MessageCircle },
   { id: "preferencias", label: "Preferências", icon: Sliders },
-  { id: "notificacoes", label: "Notificações", icon: Bell },
 ];
 
 function SettingsPage() {
@@ -87,9 +85,6 @@ function SettingsPage() {
               )}
               {active === "preferencias" && settings && (
                 <PreferencesSection settings={settings} onChange={saveSettings} />
-              )}
-              {active === "notificacoes" && settings && (
-                <NotificationsSection settings={settings} onChange={saveSettings} />
               )}
             </>
           )}
@@ -368,6 +363,13 @@ function WhatsAppSection({
     <div>
       <h2 className="mb-1 font-serif text-2xl font-semibold">WhatsApp</h2>
       <WhatsAppConnection />
+      <div className="mb-8">
+        <Toggle
+          label="Enviar lembrete automático 12h antes"
+          value={settings.wa_reminder_2h}
+          onChange={(v) => onChange({ wa_reminder_2h: v })}
+        />
+      </div>
       <h3 className="mb-1 font-semibold">Mensagens automáticas</h3>
       <p className="mb-2 text-sm text-brand-900/50">
         Personalize o texto enviado automaticamente para suas clientes.
@@ -428,67 +430,14 @@ function PreferencesSection({
 
       <div className="space-y-3">
         <Toggle
-          label="Tema escuro automático"
-          value={!!settings.pref_dark_auto}
-          onChange={(v) => onChange({ pref_dark_auto: v })}
-        />
-        <Toggle
           label="Mostrar valores na agenda"
-          value={!!settings.pref_show_values}
+          value={settings.pref_show_values}
           onChange={(v) => onChange({ pref_show_values: v })}
         />
         <Toggle
-          label="Bloquear horários de almoço"
-          value={!!settings.pref_block_lunch}
-          onChange={(v) => onChange({ pref_block_lunch: v })}
-        />
-        <Toggle
           label="Permitir agendamentos no domingo"
-          value={!!settings.pref_allow_sunday}
+          value={settings.pref_allow_sunday}
           onChange={(v) => onChange({ pref_allow_sunday: v })}
-        />
-      </div>
-    </div>
-  );
-}
-
-function NotificationsSection({
-  settings,
-  onChange,
-}: Readonly<{
-  settings: Settings;
-  onChange: (s: Partial<Settings>) => void;
-}>) {
-  return (
-    <div>
-      <h2 className="mb-1 font-serif text-2xl font-semibold">Notificações</h2>
-      <p className="mb-8 text-sm text-brand-900/50">Escolha quando quer ser avisada.</p>
-
-      <div className="space-y-3">
-        <Toggle
-          label="Novo agendamento"
-          value={!!settings.notify_new}
-          onChange={(v) => onChange({ notify_new: v })}
-        />
-        <Toggle
-          label="Cancelamento"
-          value={!!settings.notify_cancel}
-          onChange={(v) => onChange({ notify_cancel: v })}
-        />
-        <Toggle
-          label="Confirmação de cliente"
-          value={!!settings.notify_confirm}
-          onChange={(v) => onChange({ notify_confirm: v })}
-        />
-        <Toggle
-          label="Resumo diário por e-mail"
-          value={!!settings.notify_daily_email}
-          onChange={(v) => onChange({ notify_daily_email: v })}
-        />
-        <Toggle
-          label="Relatório semanal"
-          value={!!settings.notify_weekly}
-          onChange={(v) => onChange({ notify_weekly: v })}
         />
       </div>
     </div>

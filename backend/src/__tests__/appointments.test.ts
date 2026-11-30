@@ -252,6 +252,35 @@ describe("POST /api/appointments", () => {
 
     expect(res.status).toBe(400);
   });
+
+  it("retorna 400 em domingo quando o estudio nao permite domingo", async () => {
+    vi.mocked(prisma.settings.findUnique).mockResolvedValue({ prefAllowSunday: false } as any);
+
+    const res = await request(app)
+      .post("/api/appointments")
+      .set(AUTH())
+      .send({ client_id: "client-1", service_ids: ["svc-1"], date: "2026-09-13", time: "14:00" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain("domingo");
+    expect(prisma.appointment.create).not.toHaveBeenCalled();
+  });
+
+  it("cria em domingo quando o estudio permite domingo", async () => {
+    vi.mocked(prisma.settings.findUnique).mockResolvedValue({ prefAllowSunday: true } as any);
+    vi.mocked(prisma.client.findFirst).mockResolvedValue(mockClient as any);
+    vi.mocked(prisma.service.findMany).mockResolvedValue([mockService] as any);
+    vi.mocked(prisma.appointment.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.appointment.create).mockResolvedValue(mockAppointment as any);
+    vi.mocked(prisma.client.update).mockResolvedValue(mockClient as any);
+
+    const res = await request(app)
+      .post("/api/appointments")
+      .set(AUTH())
+      .send({ client_id: "client-1", service_ids: ["svc-1"], date: "2026-09-13", time: "14:00" });
+
+    expect(res.status).toBe(201);
+  });
 });
 
 describe("PUT /api/appointments/:id", () => {
@@ -264,6 +293,19 @@ describe("PUT /api/appointments/:id", () => {
       .send({ time: "16:00" });
 
     expect(res.status).toBe(404);
+  });
+
+  it("retorna 400 ao reagendar pra domingo quando o estudio nao permite", async () => {
+    vi.mocked(prisma.appointment.findFirst).mockResolvedValue(mockAppointment as any);
+    vi.mocked(prisma.settings.findUnique).mockResolvedValue({ prefAllowSunday: false } as any);
+
+    const res = await request(app)
+      .put("/api/appointments/apt-1")
+      .set(AUTH())
+      .send({ date: "2026-09-13" });
+
+    expect(res.status).toBe(400);
+    expect(prisma.appointment.update).not.toHaveBeenCalled();
   });
 
   it("atualiza sem checar conflito quando data e horário não mudam", async () => {

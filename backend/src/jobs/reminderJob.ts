@@ -37,6 +37,8 @@ export function startReminderJob() {
           date: dateStr,
           time: { gte: minTime, lt: maxTime },
           status: { notIn: ["cancelado"] },
+          // pula os estudios que desligaram o lembrete automatico na aba WhatsApp
+          NOT: { user: { settings: { is: { waReminder2h: false } } } },
         },
         include: {
           client: { select: { name: true, phone: true } },
