@@ -39,6 +39,7 @@ async function req<T>(
   const token = getToken();
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
+  //manda req pro back
   const res = await fetch(url.toString(), {
     method,
     headers,
@@ -131,18 +132,18 @@ export interface DashboardData {
 }
 
 export interface Settings {
-  notify_new: number;
-  notify_cancel: number;
-  notify_confirm: number;
-  notify_daily_email: number;
-  notify_weekly: number;
-  wa_confirm_24h: number;
-  wa_reminder_2h: number;
-  wa_thanks: number;
-  pref_dark_auto: number;
-  pref_show_values: number;
-  pref_block_lunch: number;
-  pref_allow_sunday: number;
+  notify_new: boolean;
+  notify_cancel: boolean;
+  notify_confirm: boolean;
+  notify_daily_email: boolean;
+  notify_weekly: boolean;
+  wa_confirm_24h: boolean;
+  wa_reminder_2h: boolean;
+  wa_thanks: boolean;
+  pref_dark_auto: boolean;
+  pref_show_values: boolean;
+  pref_block_lunch: boolean;
+  pref_allow_sunday: boolean;
   evolution_url?: string | null;
   evolution_key?: string | null;
   evolution_instance?: string | null;

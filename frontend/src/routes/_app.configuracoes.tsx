@@ -47,8 +47,8 @@ function SettingsPage() {
       const saved = await settingsApi.update(merged);
       setSettings(saved);
       toast.success("Configurações salvas!");
-    } catch {
-      toast.error("Erro ao salvar configurações");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao salvar configurações");
     }
   };
 
@@ -430,22 +430,22 @@ function PreferencesSection({
         <Toggle
           label="Tema escuro automático"
           value={!!settings.pref_dark_auto}
-          onChange={(v) => onChange({ pref_dark_auto: v ? 1 : 0 })}
+          onChange={(v) => onChange({ pref_dark_auto: v })}
         />
         <Toggle
           label="Mostrar valores na agenda"
           value={!!settings.pref_show_values}
-          onChange={(v) => onChange({ pref_show_values: v ? 1 : 0 })}
+          onChange={(v) => onChange({ pref_show_values: v })}
         />
         <Toggle
           label="Bloquear horários de almoço"
           value={!!settings.pref_block_lunch}
-          onChange={(v) => onChange({ pref_block_lunch: v ? 1 : 0 })}
+          onChange={(v) => onChange({ pref_block_lunch: v })}
         />
         <Toggle
           label="Permitir agendamentos no domingo"
           value={!!settings.pref_allow_sunday}
-          onChange={(v) => onChange({ pref_allow_sunday: v ? 1 : 0 })}
+          onChange={(v) => onChange({ pref_allow_sunday: v })}
         />
       </div>
     </div>
@@ -468,27 +468,27 @@ function NotificationsSection({
         <Toggle
           label="Novo agendamento"
           value={!!settings.notify_new}
-          onChange={(v) => onChange({ notify_new: v ? 1 : 0 })}
+          onChange={(v) => onChange({ notify_new: v })}
         />
         <Toggle
           label="Cancelamento"
           value={!!settings.notify_cancel}
-          onChange={(v) => onChange({ notify_cancel: v ? 1 : 0 })}
+          onChange={(v) => onChange({ notify_cancel: v })}
         />
         <Toggle
           label="Confirmação de cliente"
           value={!!settings.notify_confirm}
-          onChange={(v) => onChange({ notify_confirm: v ? 1 : 0 })}
+          onChange={(v) => onChange({ notify_confirm: v })}
         />
         <Toggle
           label="Resumo diário por e-mail"
           value={!!settings.notify_daily_email}
-          onChange={(v) => onChange({ notify_daily_email: v ? 1 : 0 })}
+          onChange={(v) => onChange({ notify_daily_email: v })}
         />
         <Toggle
           label="Relatório semanal"
           value={!!settings.notify_weekly}
-          onChange={(v) => onChange({ notify_weekly: v ? 1 : 0 })}
+          onChange={(v) => onChange({ notify_weekly: v })}
         />
       </div>
     </div>

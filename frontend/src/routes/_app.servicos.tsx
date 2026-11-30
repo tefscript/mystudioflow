@@ -152,7 +152,7 @@ function ServiceModal({
     service && !PRESET_CATEGORIES.includes(service.category) ? service.category : ""
   );
   const [duration, setDuration] = useState(service?.duration ?? 60);
-  const [price, setPrice] = useState(service?.price ?? 100);
+  const [price, setPrice] = useState(Number(service?.price ?? 100));
   const [loading, setLoading] = useState(false);
 
   const effectiveCategory = category === "__custom__" ? customCategory.trim() : category;
