@@ -6,7 +6,7 @@ import { sendWhatsAppMessage, logWhatsAppError } from "../services/whatsapp";
 const router = Router();
 
 function toDateStr(d: Date): string {
-  return d.toISOString().split("T")[0];
+  return d.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 }
 
 // POST /api/whatsapp/webhook — sem autenticação, chamado pela EvolutionAPI

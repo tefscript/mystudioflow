@@ -39,7 +39,8 @@ function Dashboard() {
   const [loading, setLoading] = useState(true);
   const { data: user } = useQuery({ queryKey: ["me"], queryFn: authApi.me });
 
-  const today = new Date().toISOString().slice(0, 10);
+  // data no horario de Brasilia: toISOString e UTC e depois das 21h ja vira o dia seguinte
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
   useEffect(() => {
     Promise.all([dashboardApi.get(), appointmentsApi.list({ date: today })])

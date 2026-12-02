@@ -89,7 +89,7 @@ router.post("/", async (req: AuthRequest, res: Response): Promise<void> => {
     return;
   }
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   const client = await prisma.client.create({
     data: {
       ...parse.data,
