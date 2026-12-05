@@ -51,6 +51,7 @@ vi.mock("../services/whatsapp", () => ({
   sendWhatsAppConfirmation: vi.fn().mockResolvedValue(undefined),
   sendWhatsAppReschedule: vi.fn().mockResolvedValue(undefined),
   sendWhatsAppReminder: vi.fn().mockResolvedValue(undefined),
+  sendWhatsAppMessage: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("../services/email", () => ({

@@ -3,6 +3,7 @@ import request from "supertest";
 import jwt from "jsonwebtoken";
 import app from "../app";
 import prisma from "../lib/prisma";
+import { sendWhatsAppMessage } from "../services/whatsapp";
 
 function makeToken(userId = "user-1") {
   return jwt.sign({ userId }, "test-secret-key", { expiresIn: "7d" });
@@ -59,11 +60,12 @@ describe("POST /api/whatsapp/webhook", () => {
 
   // cada linha e uma resposta da cliente e o status que ela deve gerar.
   // "Não vou poder ir" tem "vou" (confirmar) e "nao" (cancelar): cancelamento tem prioridade
+  // e a mensagem de volta tem que seguir o status, nao pode dizer "confirmado" se cancelou
   it.each([
-    ["Sim, confirmo!", "confirmado"],
-    ["Não posso comparecer", "cancelado"],
-    ["Não vou poder ir", "cancelado"],
-  ])("resposta \"%s\" deixa o agendamento %s", async (mensagem, statusEsperado) => {
+    ["Sim, confirmo!", "confirmado", "Confirmado Ana"],
+    ["Não posso comparecer", "cancelado", "cancelei aqui"],
+    ["Não vou poder ir", "cancelado", "cancelei aqui"],
+  ])("resposta \"%s\" deixa o agendamento %s", async (mensagem, statusEsperado, textoResposta) => {
     vi.mocked(prisma.client.findMany).mockResolvedValue([
       { id: "client-1", userId: "user-1", name: "Ana Silva", phone: "47999990000" } as any,
     ]);
@@ -92,6 +94,7 @@ describe("POST /api/whatsapp/webhook", () => {
     expect(prisma.appointment.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: { status: statusEsperado } })
     );
+    expect(sendWhatsAppMessage).toHaveBeenCalledWith("user-1", "47999990000", expect.stringContaining(textoResposta));
   });
 
   it("ignora mensagens sem texto relevante", async () => {

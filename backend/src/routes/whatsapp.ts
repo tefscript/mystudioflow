@@ -78,7 +78,7 @@ router.post("/webhook", async (req: Request, res: Response): Promise<void> => {
 
       const hora = appointment.time;
       const nome = client.name.trim().split(/\s+/)[0];
-      const replyText = isConfirm
+      const replyText = newStatus === "confirmado"
         ? `Confirmado ${nome}! Te espero às ${hora} 🤎`
         : `Tudo bem ${nome}, cancelei aqui pra você. Se quiser remarcar é só chamar!`;
 
