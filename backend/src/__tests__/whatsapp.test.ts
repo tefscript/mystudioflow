@@ -97,6 +97,60 @@ describe("POST /api/whatsapp/webhook", () => {
     expect(sendWhatsAppMessage).toHaveBeenCalledWith("user-1", "47999990000", expect.stringContaining(textoResposta));
   });
 
+  function respostaDaCliente(conversation: string, instance?: string) {
+    return request(app)
+      .post("/api/whatsapp/webhook")
+      .send({
+        event: "messages.upsert",
+        ...(instance ? { instance } : {}),
+        data: {
+          key: { fromMe: false, remoteJid: "5547999990000@s.whatsapp.net" },
+          message: { conversation },
+        },
+      });
+  }
+
+  it("so procura a cliente no studio dono da instancia que recebeu a resposta", async () => {
+    vi.mocked(prisma.settings.findFirst).mockResolvedValue({ userId: "user-1" } as any);
+    vi.mocked(prisma.client.findMany).mockResolvedValue([]);
+
+    await respostaDaCliente("sim", "sf-estudio-teste");
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(prisma.settings.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { evolutionInstance: "sf-estudio-teste" } })
+    );
+    expect(prisma.client.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ userId: "user-1" }) })
+    );
+  });
+
+  it("ignora resposta que chegou por uma instancia que nao e de nenhum studio", async () => {
+    vi.mocked(prisma.settings.findFirst).mockResolvedValue(null);
+
+    await respostaDaCliente("sim", "instancia-desconhecida");
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(prisma.client.findMany).not.toHaveBeenCalled();
+  });
+
+  it("confirmar pega o horario mais cedo que ainda esta aguardando", async () => {
+    vi.mocked(prisma.client.findMany).mockResolvedValue([
+      { id: "client-1", userId: "user-1", name: "Ana Silva", phone: "47999990000" } as any,
+    ]);
+    vi.mocked(prisma.appointment.findFirst).mockResolvedValue(null);
+
+    await respostaDaCliente("sim");
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(prisma.appointment.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ status: { in: ["aguardando"] } }),
+        orderBy: [{ date: "asc" }, { time: "asc" }],
+      })
+    );
+  });
+
   it("ignora mensagens sem texto relevante", async () => {
     const res = await request(app)
       .post("/api/whatsapp/webhook")

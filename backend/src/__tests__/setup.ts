@@ -38,6 +38,7 @@ vi.mock("../lib/prisma", () => ({
     },
     settings: {
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       upsert: vi.fn(),

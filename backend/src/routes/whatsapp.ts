@@ -50,8 +50,25 @@ router.post("/webhook", async (req: Request, res: Response): Promise<void> => {
     const digitsOnly = phoneRaw.replace(/\D/g, "");
     console.log(`[webhook] phone=${digitsOnly} last8=${digitsOnly.slice(-8)} isConfirm=${isConfirm} isCancel=${isCancel} window=${todayStr}..${limitStr}`);
 
+    // a EvolutionAPI manda o nome da instancia que recebeu a mensagem. Cada studio tem a sua,
+    // entao a resposta so vale pro studio dono dessa instancia. Sem isso, uma cliente
+    // cadastrada em dois studios confirmava ou cancelava nos dois com uma resposta so
+    const instanceName = typeof body?.instance === "string" ? body.instance : "";
+    let ownerUserId: string | undefined;
+    if (instanceName) {
+      const owner = await prisma.settings.findFirst({
+        where: { evolutionInstance: instanceName },
+        select: { userId: true },
+      });
+      if (!owner) return;
+      ownerUserId = owner.userId;
+    }
+
     const clients = await prisma.client.findMany({
-      where: { phone: { contains: digitsOnly.slice(-8) } },
+      where: {
+        phone: { contains: digitsOnly.slice(-8) },
+        ...(ownerUserId ? { userId: ownerUserId } : {}),
+      },
       select: { id: true, userId: true, name: true, phone: true },
     });
 
@@ -64,9 +81,12 @@ router.post("/webhook", async (req: Request, res: Response): Promise<void> => {
         where: {
           clientId: client.id,
           date: { gte: todayStr, lte: limitStr },
-          status: { in: ["aguardando", "confirmado"] },
+          // confirmar so mexe no que ainda esta aguardando, assim com dois horarios no dia o
+          // segundo "sim" vai pro segundo agendamento. Cancelar vale tambem pro ja confirmado
+          status: { in: isCancel ? ["aguardando", "confirmado"] : ["aguardando"] },
         },
-        orderBy: { date: "asc" },
+        // mais proximo primeiro: data e, no mesmo dia, horario
+        orderBy: [{ date: "asc" }, { time: "asc" }],
         include: { services: { include: { service: { select: { name: true } } } } },
       });
 
