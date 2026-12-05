@@ -96,7 +96,7 @@ async function getEvolutionConfig(userId: string) {
   return {
     url: settings?.evolutionUrl || process.env.EVOLUTION_API_URL || "",
     key: settings?.evolutionKey || process.env.EVOLUTION_API_KEY || "",
-    instance: settings?.evolutionInstance || process.env.EVOLUTION_INSTANCE || "",
+    instance: settings?.evolutionInstance || "",
   };
 }
 
