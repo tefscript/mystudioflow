@@ -308,6 +308,37 @@ describe("PUT /api/appointments/:id", () => {
     expect(prisma.appointment.update).not.toHaveBeenCalled();
   });
 
+  it("retorna 404 ao trocar pra uma cliente de outro studio", async () => {
+    vi.mocked(prisma.appointment.findFirst).mockResolvedValue(mockAppointment as any);
+    vi.mocked(prisma.client.findFirst).mockResolvedValue(null);
+
+    const res = await request(app)
+      .put("/api/appointments/apt-1")
+      .set(AUTH())
+      .send({ client_id: "cliente-de-outro-studio" });
+
+    expect(res.status).toBe(404);
+    expect(prisma.client.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "cliente-de-outro-studio", userId: "user-1" } })
+    );
+    expect(prisma.appointment.update).not.toHaveBeenCalled();
+  });
+
+  it("retorna 404 ao trocar pra um servico de outro studio", async () => {
+    vi.mocked(prisma.appointment.findFirst).mockResolvedValue(mockAppointment as any);
+    // so o svc-1 e do studio, o outro id nao volta na busca filtrada por userId
+    vi.mocked(prisma.service.findMany).mockResolvedValue([mockService] as any);
+
+    const res = await request(app)
+      .put("/api/appointments/apt-1")
+      .set(AUTH())
+      .send({ service_ids: ["svc-1", "servico-de-outro-studio"] });
+
+    expect(res.status).toBe(404);
+    expect(prisma.appointmentService.createMany).not.toHaveBeenCalled();
+    expect(prisma.appointment.update).not.toHaveBeenCalled();
+  });
+
   it("atualiza sem checar conflito quando data e horário não mudam", async () => {
     vi.mocked(prisma.appointment.findFirst).mockResolvedValue(mockAppointment as any);
     vi.mocked(prisma.appointment.update).mockResolvedValue(mockAppointment as any);

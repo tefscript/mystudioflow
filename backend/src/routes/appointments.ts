@@ -218,12 +218,25 @@ router.put("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
     return;
   }
 
+  // igual na criacao: cliente e servicos novos tem que ser do proprio studio
+  if (data.client_id && data.client_id !== existing.clientId) {
+    const client = await prisma.client.findFirst({ where: { id: data.client_id, userId: req.userId! } });
+    if (!client) {
+      res.status(404).json({ error: "Cliente não encontrada" });
+      return;
+    }
+  }
+
   let totalDuration = existing.duration;
   let newServiceIds: string[] | null = null;
   if (data.service_ids && data.service_ids.length > 0) {
     const services = await prisma.service.findMany({
       where: { id: { in: data.service_ids }, userId: req.userId! },
     });
+    if (services.length !== data.service_ids.length) {
+      res.status(404).json({ error: "Um ou mais serviços não encontrados" });
+      return;
+    }
     totalDuration = services.reduce((sum, s) => sum + s.duration, 0);
     newServiceIds = data.service_ids;
   }
