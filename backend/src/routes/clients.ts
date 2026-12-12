@@ -19,7 +19,7 @@ const clientSchema = z.object({
 });
 
 router.get("/", async (req: AuthRequest, res: Response): Promise<void> => {
-  const q = (req.query.q as string | undefined)?.trim();
+  const q = typeof req.query.q === "string" ? req.query.q.trim() : undefined;
 
   const clients = await prisma.client.findMany({
     where: {
