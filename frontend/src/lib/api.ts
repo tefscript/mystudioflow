@@ -144,8 +144,6 @@ export interface Settings {
   pref_show_values: boolean;
   pref_block_lunch: boolean;
   pref_allow_sunday: boolean;
-  evolution_url?: string | null;
-  evolution_key?: string | null;
   evolution_instance?: string | null;
   wa_msg_confirmation?: string | null;
   wa_msg_reminder?: string | null;

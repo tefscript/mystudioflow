@@ -71,11 +71,44 @@ describe("GET /api/settings", () => {
     expect(res.body).toHaveProperty("notify_cancel");
     expect(res.body).toHaveProperty("wa_confirm_24h");
     expect(res.body).toHaveProperty("pref_dark_auto");
-    expect(res.body).toHaveProperty("evolution_url");
+    expect(res.body).toHaveProperty("evolution_instance");
   });
 });
 
 describe("PUT /api/settings", () => {
+  // a url era livre e o servidor fazia fetch nela (SSRF). quem define isso e so a
+  // rota que cria a instancia
+  it("ignora url, chave e instancia da Evolution mandadas pela usuaria", async () => {
+    vi.mocked(prisma.settings.upsert).mockResolvedValue(mockSettings as any);
+
+    const res = await request(app)
+      .put("/api/settings")
+      .set(AUTH())
+      .send({
+        evolution_url: "http://169.254.169.254",
+        evolution_key: "outra",
+        evolution_instance: "sf-outro-studio",
+        notify_new: false,
+      });
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.settings.upsert).mock.calls[0][0].update).toEqual({ notifyNew: false });
+  });
+
+  it("nao devolve a url nem a chave da Evolution", async () => {
+    vi.mocked(prisma.settings.findUnique).mockResolvedValue({
+      ...mockSettings,
+      evolutionUrl: "http://evolution.test",
+      evolutionKey: "chave-secreta",
+    } as any);
+
+    const res = await request(app).get("/api/settings").set(AUTH());
+
+    expect(res.body).not.toHaveProperty("evolution_url");
+    expect(res.body).not.toHaveProperty("evolution_key");
+    expect(JSON.stringify(res.body)).not.toContain("chave-secreta");
+  });
+
   it("atualiza configurações com upsert", async () => {
     vi.mocked(prisma.settings.upsert).mockResolvedValue({
       ...mockSettings,
