@@ -176,6 +176,25 @@ describe("POST /api/auth/forgot-password", () => {
 });
 
 describe("POST /api/auth/reset-password", () => {
+  // um objeto no lugar do token virava operador do Prisma ({ not: null }) e casava
+  // com qualquer reset pendente, dava pra trocar a senha sem ter o link do e-mail
+  it.each([
+    ["not", { not: null }],
+    ["startsWith", { startsWith: "a" }],
+    ["lista", ["abc"]],
+  ])("recusa token que nao e texto (%s) sem consultar o banco", async (_nome, token) => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValue(mockUser as any);
+    vi.mocked(prisma.user.update).mockResolvedValue({} as any);
+
+    const res = await request(app)
+      .post("/api/auth/reset-password")
+      .send({ token, password: "novasenha" });
+
+    expect(res.status).toBe(400);
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
   it("redefine senha com token válido", async () => {
     vi.mocked(prisma.user.findFirst).mockResolvedValue(mockUser as any);
     vi.mocked(prisma.user.update).mockResolvedValue(mockUser as any);

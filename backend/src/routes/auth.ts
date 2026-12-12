@@ -14,6 +14,11 @@ const loginSchema = z.object({
   password: z.string().min(1, "Senha é obrigatória"),
 });
 
+const resetSchema = z.object({
+  token: z.string().min(1),
+  password: z.string().min(6),
+});
+
 router.post("/login", async (req: Request, res: Response): Promise<void> => {
   const parse = loginSchema.safeParse(req.body);
   if (!parse.success) {
@@ -72,7 +77,7 @@ router.get("/me", requireAuth, async (req: AuthRequest, res: Response): Promise<
 
 router.post("/forgot-password", async (req: Request, res: Response): Promise<void> => {
   const { email } = req.body;
-  if (!email) {
+  if (!email || typeof email !== "string") {
     res.status(400).json({ error: "E-mail obrigatório" });
     return;
   }
@@ -105,12 +110,13 @@ router.post("/forgot-password", async (req: Request, res: Response): Promise<voi
 });
 
 router.post("/reset-password", async (req: Request, res: Response): Promise<void> => {
-  const { token, password } = req.body;
-
-  if (!token || !password || password.length < 6) {
+  // token e senha tem que ser texto: um objeto aqui viraria operador do Prisma no where
+  const parse = resetSchema.safeParse(req.body);
+  if (!parse.success) {
     res.status(400).json({ error: "Token e nova senha (mínimo 6 caracteres) são obrigatórios" });
     return;
   }
+  const { token, password } = parse.data;
 
   const user = await prisma.user.findFirst({
     where: {
