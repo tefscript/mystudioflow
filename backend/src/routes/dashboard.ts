@@ -1,20 +1,10 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { requireAuth, AuthRequest } from "../middleware/auth";
+import { addDaysStr, toDateStr } from "../lib/dates";
 
 const router = Router();
 router.use(requireAuth);
-
-// data no horario de Brasilia (o servidor roda em UTC; depois das 21h o UTC ja e o dia seguinte)
-function toDateStr(d: Date): string {
-  return d.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-}
-
-function addDaysStr(dateStr: string, days: number): string {
-  const d = new Date(`${dateStr}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().split("T")[0];
-}
 
 router.get("/", async (req: AuthRequest, res: Response): Promise<void> => {
   const today = toDateStr(new Date());
@@ -40,9 +30,11 @@ router.get("/", async (req: AuthRequest, res: Response): Promise<void> => {
     prisma.appointment.count({
       where: { userId, date: { gte: today }, status: { in: ["confirmado", "aguardando"] } },
     }),
-    prisma.client.count({ where: { userId } }),
-    prisma.client.count({ where: { userId, lastVisit: { gte: firstOfMonth } } }),
-    prisma.client.count({ where: { userId, visits: { gt: 1 } } }),
+    prisma.client.count({ where: { userId, archivedAt: null } }),
+    prisma.client.count({
+      where: { userId, archivedAt: null, createdAt: { gte: new Date(`${firstOfMonth}T00:00:00-03:00`) } },
+    }),
+    prisma.client.count({ where: { userId, archivedAt: null, visits: { gt: 1 } } }),
     prisma.appointment.findMany({
       // conta tudo que nao foi cancelado (antes so "concluido", que quase ninguem marca)
       where: { userId, date: { gte: weekStart, lte: today }, status: { not: "cancelado" } },
@@ -69,7 +61,7 @@ router.get("/", async (req: AuthRequest, res: Response): Promise<void> => {
   const DAYS_PT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
   const revenueByDay: Record<string, number> = {};
   for (const apt of weekRevenueRaw) {
-    const aptRevenue = apt.services.reduce((sum, as) => sum + Number(as.service.price), 0);
+    const aptRevenue = apt.services.reduce((sum, as) => sum + Number(as.price ?? as.service.price), 0);
     revenueByDay[apt.date] = (revenueByDay[apt.date] || 0) + aptRevenue;
   }
 
@@ -82,7 +74,7 @@ router.get("/", async (req: AuthRequest, res: Response): Promise<void> => {
   const weekRevenue = Object.values(revenueByDay).reduce((a, b) => a + b, 0);
 
   const estimatedRevenue = todayEstimated.reduce(
-    (s, a) => s + a.services.reduce((ss, as) => ss + Number(as.service.price), 0),
+    (s, a) => s + a.services.reduce((ss, as) => ss + Number(as.price ?? as.service.price), 0),
     0
   );
 

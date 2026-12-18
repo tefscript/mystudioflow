@@ -1,8 +1,11 @@
 import { Router, Response } from "express";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import prisma from "../lib/prisma";
 import { requireAuth, AuthRequest } from "../middleware/auth";
-import { sendWhatsAppConfirmation, sendWhatsAppReschedule, logWhatsAppError } from "../services/whatsapp";
+import { sendWhatsAppConfirmation, sendWhatsAppReschedule } from "../services/whatsapp";
+import { trackWhatsApp } from "../lib/waStatus";
+import { toDateStr } from "../lib/dates";
 
 const router = Router();
 router.use(requireAuth);
@@ -44,6 +47,31 @@ function overlaps(startA: number, durationA: number, startB: number, durationB: 
   return startA < startB + durationB && startB < startA + durationA;
 }
 
+// trava a agenda do estudio naquele dia ate a transacao acabar. Dois pedidos no mesmo
+// instante passam um de cada vez, e o segundo ja enxerga o horario do primeiro
+async function lockDay(tx: Prisma.TransactionClient, userId: string, date: string): Promise<void> {
+  const chave = `${userId}|${date}`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${chave}, 0))`;
+}
+
+async function hasConflict(
+  tx: Prisma.TransactionClient,
+  slot: { userId: string; date: string; time: string; duration: number; ignoreId?: string },
+): Promise<boolean> {
+  const dayAppointments = await tx.appointment.findMany({
+    where: {
+      userId: slot.userId,
+      date: slot.date,
+      status: { notIn: ["cancelado"] },
+      ...(slot.ignoreId ? { id: { not: slot.ignoreId } } : {}),
+    },
+  });
+  const start = timeToMinutes(slot.time);
+  return dayAppointments.some((a) =>
+    overlaps(start, slot.duration, timeToMinutes(a.time), a.duration),
+  );
+}
+
 // domingo so e aceito se o estudio ligou "permitir agendamentos no domingo"
 async function domingoBloqueado(userId: string, date: string): Promise<boolean> {
   if (new Date(`${date}T12:00:00Z`).getUTCDay() !== 0) return false;
@@ -58,7 +86,7 @@ function formatAppointment(apt: any) {
   const services = (apt.services ?? []).map((as: any) => ({
     id: as.serviceId,
     name: as.service.name,
-    price: Number(as.service.price),
+    price: Number(as.price ?? as.service.price),
     duration: as.service.duration,
   }));
 
@@ -75,6 +103,7 @@ function formatAppointment(apt: any) {
     duration: apt.duration,
     status: apt.status,
     notes: apt.notes,
+    wa_status: apt.waStatus ?? null,
     createdAt: apt.createdAt,
     updatedAt: apt.updatedAt,
     client_name: apt.client.name,
@@ -130,8 +159,8 @@ router.post("/", async (req: AuthRequest, res: Response): Promise<void> => {
   }
 
   const [client, services] = await Promise.all([
-    prisma.client.findFirst({ where: { id: client_id, userId: req.userId! } }),
-    prisma.service.findMany({ where: { id: { in: service_ids }, userId: req.userId! } }),
+    prisma.client.findFirst({ where: { id: client_id, userId: req.userId!, archivedAt: null } }),
+    prisma.service.findMany({ where: { id: { in: service_ids }, userId: req.userId!, active: true } }),
   ]);
 
   if (!client) {
@@ -145,49 +174,51 @@ router.post("/", async (req: AuthRequest, res: Response): Promise<void> => {
 
   const totalDuration = services.reduce((sum, s) => sum + s.duration, 0);
 
-  const dayAppointments = await prisma.appointment.findMany({
-    where: { userId: req.userId!, date, status: { notIn: ["cancelado"] } },
+  const apt = await prisma.$transaction(async (tx) => {
+    await lockDay(tx, req.userId!, date);
+    if (await hasConflict(tx, { userId: req.userId!, date, time, duration: totalDuration })) return null;
+
+    const novo = await tx.appointment.create({
+      data: {
+        userId: req.userId!,
+        clientId: client_id,
+        date,
+        time,
+        duration: totalDuration,
+        status: "aguardando",
+        notes: notes || null,
+        services: {
+          // guarda o preco de hoje: reajuste no servico nao muda o faturamento antigo
+          create: services.map((s) => ({ serviceId: s.id, price: s.price })),
+        },
+      },
+      include: includeRelations,
+    });
+
+    await tx.client.update({
+      where: { id: client_id },
+      data: { visits: { increment: 1 }, lastVisit: date },
+    });
+    return novo;
   });
-  const newStart = timeToMinutes(time);
-  const conflict = dayAppointments.some((a) =>
-    overlaps(newStart, totalDuration, timeToMinutes(a.time), a.duration)
-  );
-  if (conflict) {
+
+  if (!apt) {
     res.status(409).json({ error: "Já existe um agendamento neste horário" });
     return;
   }
 
-  const apt = await prisma.appointment.create({
-    data: {
+  const serviceNames = services.map((s) => s.name).join(", ");
+  if (date >= toDateStr(new Date())) {
+    const envio = sendWhatsAppConfirmation({
       userId: req.userId!,
-      clientId: client_id,
+      clientName: client.name,
+      clientPhone: client.phone,
+      serviceName: serviceNames,
       date,
       time,
-      duration: totalDuration,
-      status: "aguardando",
-      notes: notes || null,
-      services: {
-        create: service_ids.map((serviceId) => ({ serviceId })),
-      },
-    },
-    include: includeRelations,
-  });
-
-  await prisma.client.update({
-    where: { id: client_id },
-    data: { visits: { increment: 1 }, lastVisit: date },
-  });
-
-  const serviceNames = services.map((s) => s.name).join(", ");
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-  if (date >= today) sendWhatsAppConfirmation({
-    userId: req.userId!,
-    clientName: client.name,
-    clientPhone: client.phone,
-    serviceName: serviceNames,
-    date,
-    time,
-  }).catch((err) => logWhatsAppError("confirmacao", err));
+    });
+    void trackWhatsApp(apt.id, "confirmacao", envio);
+  }
 
   res.status(201).json(formatAppointment(apt));
 });
@@ -228,7 +259,7 @@ router.put("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
   }
 
   let totalDuration = existing.duration;
-  let newServiceIds: string[] | null = null;
+  let newServices: { serviceId: string; price: Prisma.Decimal }[] | null = null;
   if (data.service_ids && data.service_ids.length > 0) {
     const services = await prisma.service.findMany({
       where: { id: { in: data.service_ids }, userId: req.userId! },
@@ -238,58 +269,66 @@ router.put("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
       return;
     }
     totalDuration = services.reduce((sum, s) => sum + s.duration, 0);
-    newServiceIds = data.service_ids;
+    // servico que ja estava no agendamento mantem o preco combinado, so o novo entra com o atual
+    const combinados = new Map((existing.services ?? []).map((s) => [s.serviceId, s.price]));
+    newServices = services.map((s) => ({
+      serviceId: s.id,
+      price: combinados.get(s.id) ?? s.price,
+    }));
   }
 
-  if (newDate !== existing.date || newTime !== existing.time || totalDuration !== existing.duration) {
-    const dayAppointments = await prisma.appointment.findMany({
-      where: { userId: req.userId!, date: newDate, status: { notIn: ["cancelado"] }, id: { not: id } },
-    });
-    const newStart = timeToMinutes(newTime);
-    const conflict = dayAppointments.some((a) =>
-      overlaps(newStart, totalDuration, timeToMinutes(a.time), a.duration)
-    );
-    if (conflict) {
-      res.status(409).json({ error: "Já existe um agendamento neste horário" });
-      return;
+  const mudouHorario = newDate !== existing.date || newTime !== existing.time;
+
+  const apt = await prisma.$transaction(async (tx) => {
+    if (existing.status !== "cancelado" && (mudouHorario || totalDuration !== existing.duration)) {
+      await lockDay(tx, req.userId!, newDate);
+      const slot = { date: newDate, time: newTime, duration: totalDuration };
+      if (await hasConflict(tx, { userId: req.userId!, ignoreId: id, ...slot })) return null;
     }
-  }
 
-  if (newServiceIds) {
-    await prisma.appointmentService.deleteMany({ where: { appointmentId: id } });
-    await prisma.appointmentService.createMany({
-      data: newServiceIds.map((serviceId) => ({ appointmentId: id, serviceId, id: crypto.randomUUID() })),
+    if (newServices) {
+      await tx.appointmentService.deleteMany({ where: { appointmentId: id } });
+      await tx.appointmentService.createMany({
+        data: newServices.map((s) => ({ appointmentId: id, ...s })),
+      });
+    }
+
+    return tx.appointment.update({
+      where: { id },
+      data: {
+        ...(data.client_id ? { clientId: data.client_id } : {}),
+        ...(data.date ? { date: data.date } : {}),
+        ...(data.time ? { time: data.time } : {}),
+        duration: totalDuration,
+        ...(data.notes !== undefined ? { notes: data.notes || null } : {}),
+        // horario novo, lembrete novo
+        ...(mudouHorario ? { reminderSentAt: null } : {}),
+      },
+      include: includeRelations,
     });
-  }
-
-  const apt = await prisma.appointment.update({
-    where: { id },
-    data: {
-      ...(data.client_id ? { clientId: data.client_id } : {}),
-      ...(data.date ? { date: data.date } : {}),
-      ...(data.time ? { time: data.time } : {}),
-      duration: totalDuration,
-      ...(data.notes !== undefined ? { notes: data.notes || null } : {}),
-    },
-    include: includeRelations,
   });
+
+  if (!apt) {
+    res.status(409).json({ error: "Já existe um agendamento neste horário" });
+    return;
+  }
 
   const formatted = formatAppointment(apt);
   res.json(formatted);
 
   // avisa cliente se data ou hora mudou
-  if (newDate !== existing.date || newTime !== existing.time) {
-    const serviceName = apt.services.map((s: any) => s.service.name).join(", ");
-    sendWhatsAppReschedule({
+  if (mudouHorario && apt.status !== "cancelado") {
+    const envio = sendWhatsAppReschedule({
       userId: req.userId!,
       clientName: apt.client.name,
       clientPhone: apt.client.phone,
-      serviceName,
+      serviceName: apt.services.map((s) => s.service.name).join(", "),
       date: newDate,
       time: newTime,
       oldDate: existing.date,
       oldTime: existing.time,
-    }).catch((err) => logWhatsAppError("reagendamento", err));
+    });
+    void trackWhatsApp(apt.id, "reagendamento", envio);
   }
 });
 
@@ -309,11 +348,21 @@ router.patch("/:id/status", async (req: AuthRequest, res: Response): Promise<voi
     return;
   }
 
-  const apt = await prisma.appointment.update({
-    where: { id },
-    data: { status: parse.data.status },
-    include: includeRelations,
+  const { status } = parse.data;
+  const apt = await prisma.$transaction(async (tx) => {
+    // cancelado liberou o horario: pra voltar atras, tem que ver se ninguem ocupou
+    if (existing.status === "cancelado" && status !== "cancelado") {
+      const { date, time, duration } = existing;
+      await lockDay(tx, req.userId!, date);
+      if (await hasConflict(tx, { userId: req.userId!, date, time, duration, ignoreId: id })) return null;
+    }
+    return tx.appointment.update({ where: { id }, data: { status }, include: includeRelations });
   });
+
+  if (!apt) {
+    res.status(409).json({ error: "Este horário já foi ocupado por outro agendamento" });
+    return;
+  }
 
   res.json(formatAppointment(apt));
 });

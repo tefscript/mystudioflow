@@ -14,6 +14,9 @@ import prisma from "./lib/prisma";
 
 const app = express();
 app.disable('x-powered-by');
+// a API so recebe do Nginx, que repassa o X-Forwarded-For do Cloudflare sem acrescentar nada.
+// Com 1, vale o ultimo IP da lista, que e o que o Cloudflare viu. Com 2 daria pra forjar o IP
+app.set("trust proxy", 1);
 
 const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:5173")
   .split(",")

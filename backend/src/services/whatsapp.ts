@@ -1,4 +1,8 @@
 import prisma from "../lib/prisma";
+import { addDaysStr, toDateStr } from "../lib/dates";
+
+// falha de envio nao entra aqui porque vira excecao
+export type SendResult = "enviado" | "nao_conectado" | "telefone_invalido";
 
 interface ConfirmationPayload {
   clientName: string;
@@ -75,18 +79,18 @@ async function resolveWhatsAppNumber(
   }
 }
 
-export async function sendWhatsAppMessage(userId: string, phone: string, text: string): Promise<void> {
+export async function sendWhatsAppMessage(userId: string, phone: string, text: string): Promise<SendResult> {
   const config = await getConfig(userId);
   if (!config.url || !config.key || !config.instance) {
     console.warn("[whatsapp] envio pulado: whatsapp nao conectado (sem instancia configurada)");
-    return;
+    return "nao_conectado";
   }
-  if (!phone) return;
+  if (!phone) return "telefone_invalido";
 
   const formatted = formatPhone(phone);
   if (formatted.length < 12) {
     console.warn("[whatsapp] envio pulado: telefone da cliente incompleto");
-    return;
+    return "telefone_invalido";
   }
 
   const number = await resolveWhatsAppNumber(config, formatted);
@@ -104,6 +108,15 @@ export async function sendWhatsAppMessage(userId: string, phone: string, text: s
     const txt = await response.text();
     throw new Error(`EvolutionAPI error ${response.status}: ${txt}`);
   }
+  return "enviado";
+}
+
+// o lembrete sai 12h antes: horario da noite e lembrado no mesmo dia, o da manha na vespera
+function quando(date: string): string {
+  const today = toDateStr(new Date());
+  if (date === today) return "hoje";
+  if (date === addDaysStr(today, 1)) return "amanhã";
+  return `dia ${formatDate(date)}`;
 }
 
 const DEFAULT_CONFIRMATION =
@@ -113,7 +126,7 @@ const DEFAULT_CONFIRMATION =
   `Qualquer coisa é só me chamar!`;
 
 const DEFAULT_REMINDER =
-  `Oi {nome}! Passando pra lembrar do seu horário amanhã 🤎\n\n` +
+  `Oi {nome}! Passando pra lembrar do seu horário {quando} 🤎\n\n` +
   `*{servico}* às {horario}\n\n` +
   `Me responde *SIM* pra confirmar ou *NÃO* pra cancelar`;
 
@@ -123,7 +136,7 @@ const DEFAULT_RESCHEDULE =
   `{data} às {horario}\n\n` +
   `Qualquer dúvida é só falar!`;
 
-export async function sendWhatsAppConfirmation(payload: ConfirmationPayload): Promise<void> {
+export async function sendWhatsAppConfirmation(payload: ConfirmationPayload): Promise<SendResult> {
   const config = await getConfig(payload.userId);
   const template = config.waMsgConfirmation || DEFAULT_CONFIRMATION;
   const text = applyTemplate(template, {
@@ -132,10 +145,10 @@ export async function sendWhatsAppConfirmation(payload: ConfirmationPayload): Pr
     data: formatDate(payload.date),
     horario: payload.time,
   });
-  await sendWhatsAppMessage(payload.userId, payload.clientPhone, text);
+  return sendWhatsAppMessage(payload.userId, payload.clientPhone, text);
 }
 
-export async function sendWhatsAppReschedule(payload: ReminderPayload & { oldDate: string; oldTime: string }): Promise<void> {
+export async function sendWhatsAppReschedule(payload: ReminderPayload & { oldDate: string; oldTime: string }): Promise<SendResult> {
   const config = await getConfig(payload.userId);
   const template = config.waMsgReschedule || DEFAULT_RESCHEDULE;
   const text = applyTemplate(template, {
@@ -144,10 +157,10 @@ export async function sendWhatsAppReschedule(payload: ReminderPayload & { oldDat
     data: formatDate(payload.date),
     horario: payload.time,
   });
-  await sendWhatsAppMessage(payload.userId, payload.clientPhone, text);
+  return sendWhatsAppMessage(payload.userId, payload.clientPhone, text);
 }
 
-export async function sendWhatsAppReminder(payload: ReminderPayload): Promise<void> {
+export async function sendWhatsAppReminder(payload: ReminderPayload): Promise<SendResult> {
   const config = await getConfig(payload.userId);
   const template = config.waMsgReminder || DEFAULT_REMINDER;
   const text = applyTemplate(template, {
@@ -155,8 +168,9 @@ export async function sendWhatsAppReminder(payload: ReminderPayload): Promise<vo
     servico: payload.serviceName,
     data: formatDate(payload.date),
     horario: payload.time,
+    quando: quando(payload.date),
   });
-  await sendWhatsAppMessage(payload.userId, payload.clientPhone, text);
+  return sendWhatsAppMessage(payload.userId, payload.clientPhone, text);
 }
 
 // registra no log quando um envio falha, sem derrubar a requisicao

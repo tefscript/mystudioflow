@@ -199,6 +199,20 @@ describe("DELETE /api/clients/:id", () => {
     expect(res.body.message).toBe("Cliente removida");
   });
 
+  it("com historico, arquiva em vez de apagar", async () => {
+    vi.mocked(prisma.client.findFirst).mockResolvedValue(mockClient as any);
+    vi.mocked(prisma.appointment.count).mockResolvedValueOnce(3);
+
+    const res = await request(app).delete("/api/clients/client-1").set(AUTH());
+
+    expect(res.status).toBe(200);
+    expect(prisma.client.delete).not.toHaveBeenCalled();
+    expect(prisma.client.update).toHaveBeenCalledWith({
+      where: { id: "client-1" },
+      data: { archivedAt: expect.any(Date) },
+    });
+  });
+
   it("retorna 404 para cliente inexistente", async () => {
     vi.mocked(prisma.client.findFirst).mockResolvedValue(null);
 

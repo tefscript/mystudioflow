@@ -14,8 +14,11 @@ router.get("/", async (req: AuthRequest, res: Response): Promise<void> => {
   const appointments = await prisma.appointment.findMany({
     where: {
       userId: req.userId!,
-      status: { in: ["confirmado", "cancelado"] },
       updatedAt: { gte: since },
+      OR: [
+        { status: { in: ["confirmado", "cancelado"] } },
+        { status: "aguardando", waStatus: { in: ["falhou", "telefone_invalido"] } },
+      ],
     },
     include: { client: { select: { name: true } } },
     orderBy: { updatedAt: "desc" },
@@ -25,7 +28,7 @@ router.get("/", async (req: AuthRequest, res: Response): Promise<void> => {
   res.json(
     appointments.map((apt) => ({
       id: apt.id,
-      type: apt.status,
+      type: apt.status === "aguardando" ? "falha_whatsapp" : apt.status,
       client_name: apt.client.name,
       date: apt.date,
       time: apt.time,

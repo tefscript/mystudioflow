@@ -1,25 +1,27 @@
 import cron from "node-cron";
 import prisma from "../lib/prisma";
 import { sendWhatsAppReminder, logWhatsAppError } from "../services/whatsapp";
+import { trackWhatsApp } from "../lib/waStatus";
+import { toDateStr, toTimeStr } from "../lib/dates";
 
-const TZ = "America/Sao_Paulo";
+const DOZE_HORAS = 12 * 60 * 60 * 1000;
+const QUINZE_MIN = 15 * 60 * 1000;
+// intervalo entre uma mensagem e outra, pra nao parecer disparo em massa pro WhatsApp
+const PAUSA_MS = 3000;
 
-function toLocalDate(d: Date): Date {
-  return new Date(d.toLocaleString("en-US", { timeZone: TZ }));
-}
+// janela de 15 min, 12h pra frente. Perto da meia-noite ela pega o fim de um dia e o comeco do outro
+export function buildWindow(now: Date) {
+  // o cron pode atrasar uns segundos: arredonda pro minuto pra nao deixar buraco entre as janelas
+  const base = Math.floor(now.getTime() / 60000) * 60000;
+  const from = new Date(base + DOZE_HORAS);
+  const to = new Date(from.getTime() + QUINZE_MIN);
+  const [d1, t1, d2, t2] = [toDateStr(from), toTimeStr(from), toDateStr(to), toTimeStr(to)];
 
-function getTimeWindow(now: Date): { dateStr: string; minTime: string; maxTime: string } {
-  const pad = (n: number) => String(n).padStart(2, "0");
-
-  // calcula janela em horário de Brasília
-  const from = toLocalDate(new Date(now.getTime() + 12 * 60 * 60 * 1000));
-  const to   = toLocalDate(new Date(now.getTime() + 12 * 60 * 60 * 1000 + 15 * 60 * 1000));
-
-  return {
-    dateStr: `${from.getFullYear()}-${pad(from.getMonth() + 1)}-${pad(from.getDate())}`,
-    minTime: `${pad(from.getHours())}:${pad(from.getMinutes())}`,
-    maxTime: `${pad(to.getHours())}:${pad(to.getMinutes())}`,
-  };
+  if (d1 === d2) return [{ date: d1, time: { gte: t1, lt: t2 } }];
+  return [
+    { date: d1, time: { gte: t1 } },
+    { date: d2, time: { lt: t2 } },
+  ];
 }
 
 let started = false;
@@ -30,12 +32,10 @@ export function startReminderJob() {
 
   cron.schedule("*/15 * * * *", async () => {
     try {
-      const { dateStr, minTime, maxTime } = getTimeWindow(new Date());
-
       const appointments = await prisma.appointment.findMany({
         where: {
-          date: dateStr,
-          time: { gte: minTime, lt: maxTime },
+          OR: buildWindow(new Date()),
+          reminderSentAt: null,
           status: { notIn: ["cancelado"] },
           // pula os estudios que desligaram o lembrete automatico na aba WhatsApp
           NOT: { user: { settings: { is: { waReminder2h: false } } } },
@@ -47,18 +47,28 @@ export function startReminderJob() {
       });
 
       for (const apt of appointments) {
+        // marca antes de enviar: se outro processo ja pegou este, count vem 0 e nao duplica
+        const { count } = await prisma.appointment.updateMany({
+          where: { id: apt.id, reminderSentAt: null, status: { notIn: ["cancelado"] } },
+          data: { reminderSentAt: new Date(), updatedAt: apt.updatedAt },
+        });
+        if (count === 0) continue;
+
         const serviceName = apt.services.map((as) => as.service.name).join(", ");
-        sendWhatsAppReminder({
+        const envio = sendWhatsAppReminder({
           userId: apt.userId,
           clientName: apt.client.name,
           clientPhone: apt.client.phone,
           serviceName,
           date: apt.date,
           time: apt.time,
-        }).catch((err) => logWhatsAppError("lembrete", err));
+        });
+        await trackWhatsApp(apt.id, "lembrete", envio);
+        await new Promise((r) => setTimeout(r, PAUSA_MS));
       }
-    } catch {
-      // silencioso — não travar o servidor por falha no cron
+    } catch (err) {
+      // nao derruba o servidor, mas deixa rastro
+      logWhatsAppError("lembretes", err);
     }
   });
 
@@ -89,7 +99,9 @@ export function startReminderJob() {
           // apagava toda madrugada a instancia mesmo conectada
           const data = (await statusRes.json()) as { state?: string; instance?: { state?: string } };
           const state = data.instance?.state ?? data.state;
-          if (state === "open") continue; // já conectada, não mexe
+          // so limpa QR code que ninguem leu. "close" e celular que desconectou: apagar
+          // obrigaria a profissional a configurar tudo de novo
+          if (state !== "connecting") continue;
 
           // conectando há mais de 1 dia — deleta
           await fetch(`${s.evolutionUrl}/instance/delete/${s.evolutionInstance}`, {

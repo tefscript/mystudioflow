@@ -1,8 +1,8 @@
 import { vi } from "vitest";
 
 // Mock do Prisma — nenhum teste toca banco de dados real
-vi.mock("../lib/prisma", () => ({
-  default: {
+vi.mock("../lib/prisma", () => {
+  const prisma: any = {
     user: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -24,6 +24,7 @@ vi.mock("../lib/prisma", () => ({
       update: vi.fn(),
     },
     appointment: {
+      updateMany: vi.fn(),
       findMany: vi.fn(),
       findFirst: vi.fn(),
       create: vi.fn(),
@@ -44,8 +45,15 @@ vi.mock("../lib/prisma", () => ({
       upsert: vi.fn(),
     },
     $queryRaw: vi.fn(),
-  },
-}));
+    $executeRaw: vi.fn(),
+    // transacao de mentira: com funcao, roda na hora usando o proprio mock
+    $transaction: vi.fn((arg: any) => (typeof arg === "function" ? arg(prisma) : Promise.all(arg))),
+  };
+  return { default: prisma };
+});
+
+// versao da sessao sempre 0; quem testa sessao derrubada troca o retorno
+vi.mock("../lib/session", () => ({ getTokenVersion: vi.fn().mockResolvedValue(0) }));
 
 // Mock dos serviços externos — sem chamadas reais a WhatsApp ou e-mail
 vi.mock("../services/whatsapp", () => ({
@@ -53,6 +61,7 @@ vi.mock("../services/whatsapp", () => ({
   sendWhatsAppReschedule: vi.fn().mockResolvedValue(undefined),
   sendWhatsAppReminder: vi.fn().mockResolvedValue(undefined),
   sendWhatsAppMessage: vi.fn().mockResolvedValue(undefined),
+  logWhatsAppError: vi.fn(),
 }));
 
 vi.mock("../services/email", () => ({

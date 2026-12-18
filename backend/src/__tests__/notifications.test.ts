@@ -36,6 +36,24 @@ describe("GET /api/notifications", () => {
     ]);
     const where = vi.mocked(prisma.appointment.findMany).mock.calls[0][0]!.where as any;
     expect(where.userId).toBe("user-1");
-    expect(where.status).toEqual({ in: ["confirmado", "cancelado"] });
+    expect(where.OR[0].status).toEqual({ in: ["confirmado", "cancelado"] });
+  });
+
+  it("avisa quando a mensagem do WhatsApp nao chegou na cliente", async () => {
+    vi.mocked(prisma.appointment.findMany).mockResolvedValue([
+      {
+        id: "a2",
+        status: "aguardando",
+        waStatus: "falhou",
+        date: "2026-11-26",
+        time: "09:00",
+        updatedAt: new Date(),
+        client: { name: "Bia" },
+      },
+    ] as any);
+
+    const res = await request(app).get("/api/notifications").set(AUTH());
+
+    expect(res.body[0].type).toBe("falha_whatsapp");
   });
 });

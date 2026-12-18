@@ -481,3 +481,47 @@ describe("buildInitials (via formatAppointment)", () => {
     expect(res.body[0].clientInitials).toBe("I");
   });
 });
+
+describe("preco, conflito e status", () => {
+  it("guarda o preco do servico no agendamento", async () => {
+    vi.mocked(prisma.client.findFirst).mockResolvedValue(mockClient as any);
+    vi.mocked(prisma.service.findMany).mockResolvedValue([mockService] as any);
+    vi.mocked(prisma.appointment.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.appointment.create).mockResolvedValue(mockAppointment as any);
+
+    await request(app)
+      .post("/api/appointments")
+      .set(AUTH())
+      .send({ client_id: "client-1", service_ids: ["svc-1"], date: "2026-09-10", time: "14:00" });
+
+    const { data } = vi.mocked(prisma.appointment.create).mock.calls[0][0];
+    expect(data.services).toEqual({ create: [{ serviceId: "svc-1", price: 80 }] });
+  });
+
+  it("mostra o preco combinado, nao o preco atual do servico", async () => {
+    const antigo = { ...mockAppointment, services: [{ ...mockAppointment.services[0], price: 50 }] };
+    vi.mocked(prisma.appointment.findFirst).mockResolvedValue(antigo as any);
+
+    const res = await request(app).get("/api/appointments/apt-1").set(AUTH());
+
+    expect(res.body.service_price).toBe(50);
+  });
+
+  it("nao reativa um cancelado se o horario ja foi ocupado", async () => {
+    vi.mocked(prisma.appointment.findFirst).mockResolvedValue({
+      ...mockAppointment,
+      status: "cancelado",
+    } as any);
+    vi.mocked(prisma.appointment.findMany).mockResolvedValue([
+      { ...mockAppointment, id: "apt-2" },
+    ] as any);
+
+    const res = await request(app)
+      .patch("/api/appointments/apt-1/status")
+      .set(AUTH())
+      .send({ status: "confirmado" });
+
+    expect(res.status).toBe(409);
+    expect(prisma.appointment.update).not.toHaveBeenCalled();
+  });
+});

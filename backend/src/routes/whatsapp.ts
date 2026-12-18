@@ -1,16 +1,29 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { Router, Request, Response } from "express";
 import { requireAuth, AuthRequest } from "../middleware/auth";
 import prisma from "../lib/prisma";
 import { sendWhatsAppMessage, logWhatsAppError } from "../services/whatsapp";
+import { interpretClientReply } from "../lib/clientReply";
+import { toDateStr } from "../lib/dates";
 
 const router = Router();
 
-function toDateStr(d: Date): string {
-  return d.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+// confere o segredo que a EvolutionAPI manda no cabecalho. Sem WHATSAPP_WEBHOOK_SECRET
+// no ambiente a rota segue aberta, pra nao parar as respostas antes de configurar as instancias
+function webhookAutorizado(req: Request): boolean {
+  const secret = process.env.WHATSAPP_WEBHOOK_SECRET;
+  if (!secret) return true;
+  const recebido = createHash("sha256").update(req.get("x-webhook-secret") ?? "").digest();
+  const esperado = createHash("sha256").update(secret).digest();
+  return timingSafeEqual(recebido, esperado);
 }
 
-// POST /api/whatsapp/webhook — sem autenticação, chamado pela EvolutionAPI
+// POST /api/whatsapp/webhook — chamado pela EvolutionAPI, sem login de usuária
 router.post("/webhook", async (req: Request, res: Response): Promise<void> => {
+  if (!webhookAutorizado(req)) {
+    res.sendStatus(401);
+    return;
+  }
   res.sendStatus(200);
 
   try {
@@ -35,12 +48,9 @@ router.post("/webhook", async (req: Request, res: Response): Promise<void> => {
       "";
     if (!text) return;
 
-    const normalized = text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-
-    const isConfirm = /\b(sim|ok|confirmo|confirmar|confirmado|pode|vou|certo|claro|combinado)\b/.test(normalized);
-    const isCancel  = /\b(nao|nao posso|cancelar|cancelado|cancela|desmarcar|desmarco|impossivel|nao consigo)\b/.test(normalized);
-
-    if (!isConfirm && !isCancel) return;
+    const resposta = interpretClientReply(text);
+    if (!resposta) return;
+    const isCancel = resposta === "cancelar";
 
     const now = new Date();
     const limit = new Date(now.getTime() + 24 * 60 * 60 * 1000);
@@ -48,7 +58,6 @@ router.post("/webhook", async (req: Request, res: Response): Promise<void> => {
     const limitStr = toDateStr(limit);
 
     const digitsOnly = phoneRaw.replace(/\D/g, "");
-    console.log(`[webhook] phone=${digitsOnly} last8=${digitsOnly.slice(-8)} isConfirm=${isConfirm} isCancel=${isCancel} window=${todayStr}..${limitStr}`);
 
     // a EvolutionAPI manda o nome da instancia que recebeu a mensagem. Cada studio tem a sua,
     // entao a resposta so vale pro studio dono dessa instancia. Sem isso, uma cliente
@@ -67,12 +76,14 @@ router.post("/webhook", async (req: Request, res: Response): Promise<void> => {
     const clients = await prisma.client.findMany({
       where: {
         phone: { contains: digitsOnly.slice(-8) },
+        archivedAt: null,
         ...(ownerUserId ? { userId: ownerUserId } : {}),
       },
       select: { id: true, userId: true, name: true, phone: true },
     });
 
-    console.log(`[webhook] clients found: ${clients.length}`, clients.map(c => c.phone));
+    // so a quantidade: telefone de cliente nao vai pro log
+    console.log(`[webhook] resposta=${resposta} clientes=${clients.length}`);
 
     if (clients.length === 0) return;
 
@@ -104,8 +115,8 @@ router.post("/webhook", async (req: Request, res: Response): Promise<void> => {
 
       await sendWhatsAppMessage(client.userId, client.phone, replyText).catch((err) => logWhatsAppError("resposta do webhook", err));
     }
-  } catch {
-    // silencioso
+  } catch (err) {
+    logWhatsAppError("webhook", err);
   }
 });
 
@@ -118,6 +129,31 @@ async function getEvolutionConfig(userId: string) {
     key: settings?.evolutionKey || process.env.EVOLUTION_API_KEY || "",
     instance: settings?.evolutionInstance || "",
   };
+}
+
+// aponta as respostas das clientes pro nosso webhook. Antes isso era feito na mao por instancia
+async function registrarWebhook(url: string, key: string, instanceName: string): Promise<void> {
+  const appUrl = (process.env.APP_URL || "").replace(/\/$/, "");
+  if (!appUrl.startsWith("https://")) return; // em localhost a Evolution nao alcancaria
+  const secret = process.env.WHATSAPP_WEBHOOK_SECRET;
+
+  try {
+    const res = await fetch(`${url}/webhook/set/${instanceName}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: key },
+      body: JSON.stringify({
+        webhook: {
+          url: `${appUrl}/api/whatsapp/webhook`,
+          enabled: true,
+          ...(secret ? { headers: { "x-webhook-secret": secret } } : {}),
+          events: ["MESSAGES_UPSERT"],
+        },
+      }),
+    });
+    if (!res.ok) throw new Error(`EvolutionAPI error ${res.status}`);
+  } catch (err) {
+    logWhatsAppError("registro do webhook", err);
+  }
 }
 
 // POST /api/whatsapp/instance — cria instância na EvolutionAPI (nome gerado automaticamente)
@@ -134,7 +170,14 @@ router.post("/instance", async (req: AuthRequest, res) => {
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "")
       .slice(0, 32);
-    const instanceName = `sf-${slug}`;
+
+    // quem ja tem instancia continua nela. Nas novas, um pedaco do id evita que dois
+    // estudios com o mesmo nome caiam no mesmo WhatsApp
+    const atual = await prisma.settings.findUnique({
+      where: { userId },
+      select: { evolutionInstance: true },
+    });
+    const instanceName = atual?.evolutionInstance || `sf-${slug}-${userId.slice(0, 8)}`;
 
     if (!url || !key) {
       return res.status(500).json({ error: "Evolution API não configurada no servidor" });
@@ -160,6 +203,8 @@ router.post("/instance", async (req: AuthRequest, res) => {
       create: { userId, evolutionUrl: url, evolutionKey: key, evolutionInstance: instanceName, evolutionInstanceCreatedAt: new Date() },
       update: { evolutionUrl: url, evolutionKey: key, evolutionInstance: instanceName, evolutionInstanceCreatedAt: new Date() },
     });
+
+    await registrarWebhook(url, key, instanceName);
 
     return res.json({ instanceName });
   } catch {
@@ -239,5 +284,4 @@ router.delete("/instance", async (req: AuthRequest, res) => {
   }
 });
 
-// ─── Webhook (sem autenticação — chamado pela EvolutionAPI) ──────────────────
 export default router;

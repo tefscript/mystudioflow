@@ -2,6 +2,7 @@ import { Router, Response } from "express";
 import { z } from "zod";
 import prisma from "../lib/prisma";
 import { requireAuth, AuthRequest } from "../middleware/auth";
+import { toDateStr } from "../lib/dates";
 
 const router = Router();
 router.use(requireAuth);
@@ -24,6 +25,7 @@ router.get("/", async (req: AuthRequest, res: Response): Promise<void> => {
   const clients = await prisma.client.findMany({
     where: {
       userId: req.userId!,
+      archivedAt: null,
       ...(q
         ? {
             OR: [
@@ -43,7 +45,7 @@ router.get("/", async (req: AuthRequest, res: Response): Promise<void> => {
 router.get("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
   const id = String(req.params.id);
   const client = await prisma.client.findFirst({
-    where: { id, userId: req.userId! },
+    where: { id, userId: req.userId!, archivedAt: null },
   });
   if (!client) {
     res.status(404).json({ error: "Cliente não encontrada" });
@@ -56,7 +58,7 @@ router.get("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
 router.get("/:id/appointments", async (req: AuthRequest, res: Response): Promise<void> => {
   const id = String(req.params.id);
   const client = await prisma.client.findFirst({
-    where: { id, userId: req.userId! },
+    where: { id, userId: req.userId!, archivedAt: null },
   });
   if (!client) {
     res.status(404).json({ error: "Cliente não encontrada" });
@@ -77,7 +79,7 @@ router.get("/:id/appointments", async (req: AuthRequest, res: Response): Promise
       status: apt.status,
       notes: apt.notes,
       service_name: apt.services.map((s) => s.service.name).join(" + "),
-      total: apt.services.reduce((sum, s) => sum + Number(s.service.price), 0),
+      total: apt.services.reduce((sum, s) => sum + Number(s.price ?? s.service.price), 0),
     })),
   );
 });
@@ -89,7 +91,7 @@ router.post("/", async (req: AuthRequest, res: Response): Promise<void> => {
     return;
   }
 
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const today = toDateStr(new Date());
   const client = await prisma.client.create({
     data: {
       ...parse.data,
@@ -105,7 +107,7 @@ router.post("/", async (req: AuthRequest, res: Response): Promise<void> => {
 router.put("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
   const id = String(req.params.id);
   const existing = await prisma.client.findFirst({
-    where: { id, userId: req.userId! },
+    where: { id, userId: req.userId!, archivedAt: null },
   });
   if (!existing) {
     res.status(404).json({ error: "Cliente não encontrada" });
@@ -134,14 +136,30 @@ router.put("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
 router.delete("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
   const id = String(req.params.id);
   const existing = await prisma.client.findFirst({
-    where: { id, userId: req.userId! },
+    where: { id, userId: req.userId!, archivedAt: null },
   });
   if (!existing) {
     res.status(404).json({ error: "Cliente não encontrada" });
     return;
   }
 
-  await prisma.client.delete({ where: { id } });
+  // com historico, arquiva: apagar levaria os agendamentos junto e mudaria o faturamento
+  const agendamentos = await prisma.appointment.count({ where: { clientId: id } });
+  if (agendamentos > 0) {
+    await prisma.$transaction([
+      prisma.appointment.updateMany({
+        where: {
+          clientId: id,
+          date: { gte: toDateStr(new Date()) },
+          status: { in: ["aguardando", "confirmado"] },
+        },
+        data: { status: "cancelado" },
+      }),
+      prisma.client.update({ where: { id }, data: { archivedAt: new Date() } }),
+    ]);
+  } else {
+    await prisma.client.delete({ where: { id } });
+  }
   res.json({ message: "Cliente removida" });
 });
 

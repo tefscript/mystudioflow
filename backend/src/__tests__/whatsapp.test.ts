@@ -151,6 +151,25 @@ describe("POST /api/whatsapp/webhook", () => {
     );
   });
 
+  it("com segredo configurado, recusa chamada sem o cabecalho certo", async () => {
+    process.env.WHATSAPP_WEBHOOK_SECRET = "segredo-de-teste";
+    try {
+      const sem = await request(app).post("/api/whatsapp/webhook").send({});
+      const errado = await request(app)
+        .post("/api/whatsapp/webhook")
+        .set("x-webhook-secret", "outro")
+        .send({});
+      const certo = await request(app)
+        .post("/api/whatsapp/webhook")
+        .set("x-webhook-secret", "segredo-de-teste")
+        .send({});
+
+      expect([sem.status, errado.status, certo.status]).toEqual([401, 401, 200]);
+    } finally {
+      delete process.env.WHATSAPP_WEBHOOK_SECRET;
+    }
+  });
+
   it("ignora mensagens sem texto relevante", async () => {
     const res = await request(app)
       .post("/api/whatsapp/webhook")

@@ -3,6 +3,8 @@ import request from "supertest";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import app from "../app";
+import { forgotLimiter, loginAccountLimiter, loginIpLimiter, loginLimiter } from "../routes/auth";
+import { getTokenVersion } from "../lib/session";
 import prisma from "../lib/prisma";
 import { sendPasswordResetEmail } from "../services/email";
 
@@ -21,7 +23,49 @@ function makeToken(userId = "user-1") {
   return jwt.sign({ userId }, "test-secret-key", { expiresIn: "7d" });
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  for (const l of [loginLimiter, loginAccountLimiter, loginIpLimiter, forgotLimiter]) l.reset();
+});
+
+describe("limite de tentativas no login", () => {
+  const tentar = (password: string) =>
+    request(app).post("/api/auth/login").send({ email: "isabel@teste.com", password });
+
+  it("bloqueia depois de 5 erros, mesmo com a senha certa", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser as any);
+
+    for (let i = 0; i < 5; i++) expect((await tentar("errada")).status).toBe(401);
+    const res = await tentar("senha123");
+
+    expect(res.status).toBe(429);
+    expect(Number(res.headers["retry-after"])).toBeGreaterThan(0);
+  });
+
+  it("acertar a senha zera a contagem", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser as any);
+
+    for (let i = 0; i < 4; i++) await tentar("errada");
+    expect((await tentar("senha123")).status).toBe(200);
+    expect((await tentar("errada")).status).toBe(401);
+    expect((await tentar("senha123")).status).toBe(200);
+  });
+});
+
+describe("sessao derrubada", () => {
+  it.each([
+    ["senha trocada depois que o token saiu", 1],
+    ["conta que nao existe mais", null],
+  ])("recusa o token: %s", async (_nome, versao) => {
+    vi.mocked(getTokenVersion).mockResolvedValueOnce(versao);
+
+    const res = await request(app)
+      .get("/api/auth/me")
+      .set("Authorization", `Bearer ${makeToken()}`);
+
+    expect(res.status).toBe(401);
+  });
+});
 
 describe("POST /api/auth/login", () => {
   it("retorna token com credenciais válidas", async () => {
@@ -152,6 +196,10 @@ describe("POST /api/auth/forgot-password", () => {
 
     expect(res.status).toBe(200);
     expect(sendPasswordResetEmail).toHaveBeenCalled();
+    // o token que vai no e-mail nao pode ser o mesmo que fica no banco
+    const enviado = vi.mocked(sendPasswordResetEmail).mock.calls[0][2];
+    const salvo = vi.mocked(prisma.user.update).mock.calls[0][0].data.resetToken;
+    expect(salvo).not.toBe(enviado);
   });
 
   it("retorna 400 sem e-mail", async () => {

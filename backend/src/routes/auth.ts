@@ -6,8 +6,25 @@ import { z } from "zod";
 import prisma from "../lib/prisma";
 import { requireAuth, AuthRequest } from "../middleware/auth";
 import { sendPasswordResetEmail } from "../services/email";
+import { AttemptLimiter } from "../lib/rateLimit";
 
 const router = Router();
+
+const QUINZE_MIN = 15 * 60 * 1000;
+// conta + IP trava cedo; conta e IP sozinhos tem mais folga, pra dificultar que alguem
+// tranque a dona do estudio do lado de fora errando a senha dela de proposito
+export const loginLimiter = new AttemptLimiter(5, QUINZE_MIN);
+export const loginAccountLimiter = new AttemptLimiter(50, QUINZE_MIN);
+export const loginIpLimiter = new AttemptLimiter(50, QUINZE_MIN);
+export const forgotLimiter = new AttemptLimiter(3, QUINZE_MIN);
+
+// hash de uma senha que ninguem usa: com e-mail inexistente a resposta demora o mesmo tanto
+const HASH_FALSO = bcrypt.hashSync(crypto.randomBytes(16).toString("hex"), 10);
+
+// no banco fica so o hash do token de redefinicao, o token mesmo vai so no e-mail
+function hashToken(token: string): string {
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
 
 const loginSchema = z.object({
   email: z.string().email("E-mail inválido"),
@@ -26,23 +43,38 @@ router.post("/login", async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
-  const { email, password } = parse.data;
+  const { password } = parse.data;
+  const email = parse.data.email.toLowerCase();
+  const ip = req.ip ?? "";
+  const contaIp = `${email}|${ip}`;
 
-  const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
-  if (!user) {
+  const espera = Math.max(
+    loginLimiter.retryAfter(contaIp),
+    loginAccountLimiter.retryAfter(email),
+    loginIpLimiter.retryAfter(ip),
+  );
+  if (espera > 0) {
+    res.set("Retry-After", String(espera));
+    res.status(429).json({ error: `Muitas tentativas. Tente de novo em ${Math.ceil(espera / 60)} min.` });
+    return;
+  }
+
+  const user = await prisma.user.findUnique({ where: { email } });
+  const valid = await bcrypt.compare(password, user?.password ?? HASH_FALSO);
+  if (!user || !valid) {
+    loginLimiter.hit(contaIp);
+    loginAccountLimiter.hit(email);
+    loginIpLimiter.hit(ip);
     res.status(401).json({ error: "E-mail ou senha incorretos" });
     return;
   }
 
-  const valid = await bcrypt.compare(password, user.password);
-  if (!valid) {
-    res.status(401).json({ error: "E-mail ou senha incorretos" });
-    return;
-  }
+  loginLimiter.clear(contaIp);
+  loginAccountLimiter.clear(email);
 
   const secret = process.env.JWT_SECRET!;
   const expiresIn = (process.env.JWT_EXPIRES_IN || "7d") as jwt.SignOptions["expiresIn"];
-  const token = jwt.sign({ userId: user.id }, secret, { expiresIn });
+  const token = jwt.sign({ userId: user.id, tv: user.tokenVersion ?? 0 }, secret, { expiresIn });
 
   res.json({
     token,
@@ -82,6 +114,12 @@ router.post("/forgot-password", async (req: Request, res: Response): Promise<voi
     return;
   }
 
+  if (forgotLimiter.retryAfter(email.toLowerCase()) > 0) {
+    res.status(429).json({ error: "Muitos pedidos seguidos. Aguarde alguns minutos." });
+    return;
+  }
+  forgotLimiter.hit(email.toLowerCase());
+
   const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
 
   // Sempre retorna sucesso para não vazar se o e-mail existe
@@ -95,7 +133,7 @@ router.post("/forgot-password", async (req: Request, res: Response): Promise<voi
 
   await prisma.user.update({
     where: { id: user.id },
-    data: { resetToken: token, resetTokenExpiry: expiry },
+    data: { resetToken: hashToken(token), resetTokenExpiry: expiry },
   });
 
   try {
@@ -120,7 +158,7 @@ router.post("/reset-password", async (req: Request, res: Response): Promise<void
 
   const user = await prisma.user.findFirst({
     where: {
-      resetToken: token,
+      resetToken: hashToken(token),
       resetTokenExpiry: { gt: new Date() },
     },
   });
@@ -134,7 +172,12 @@ router.post("/reset-password", async (req: Request, res: Response): Promise<void
 
   await prisma.user.update({
     where: { id: user.id },
-    data: { password: hashed, resetToken: null, resetTokenExpiry: null },
+    data: {
+      password: hashed,
+      resetToken: null,
+      resetTokenExpiry: null,
+      tokenVersion: { increment: 1 },
+    },
   });
 
   res.json({ message: "Senha redefinida com sucesso!" });

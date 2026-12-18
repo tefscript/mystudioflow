@@ -78,7 +78,7 @@ npm run db:seed
 npm run dev
 ```
 
-**Login demo:** `isabel@studio.com` / `demo123`
+**Login demo (só no ambiente local, criado pelo seed):** `isabel@studio.com` / `demo123`
 
 ### Frontend
 
