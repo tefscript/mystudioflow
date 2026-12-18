@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/AppShell";
-import { settingsApi, profileApi, whatsappApi } from "@/lib/api";
+import { setToken, settingsApi, profileApi, whatsappApi } from "@/lib/api";
 import type { Settings, User } from "@/lib/api";
 import {
   User as UserIcon,
@@ -100,6 +100,7 @@ function PerfilSection() {
   const [email, setEmail] = useState("");
   const [studio, setStudio] = useState("");
   const [password, setPassword] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
 
@@ -116,6 +117,9 @@ function PerfilSection() {
       .finally(() => setFetching(false));
   }, []);
 
+  // trocar e-mail ou senha exige a senha atual
+  const needsPassword = !!password || (!!user && email.toLowerCase() !== user.email);
+
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -125,9 +129,13 @@ function PerfilSection() {
         email,
         studio_name: studio,
         ...(password ? { password } : {}),
+        ...(needsPassword ? { current_password: currentPassword } : {}),
       });
+      if (updated.token) setToken(updated.token);
       setUser(updated);
+      setEmail(updated.email);
       setPassword("");
+      setCurrentPassword("");
       toast.success("Perfil atualizado!");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao salvar");
@@ -179,6 +187,11 @@ function PerfilSection() {
         <Field label="Nova senha (deixe em branco para manter)">
           <Input value={password} onChange={setPassword} type="password" placeholder="••••••••" />
         </Field>
+        {needsPassword && (
+          <Field label="Senha atual (pra confirmar a troca)">
+            <Input value={currentPassword} onChange={setCurrentPassword} type="password" />
+          </Field>
+        )}
       </div>
 
       <button
@@ -195,7 +208,7 @@ function PerfilSection() {
 
 const DEFAULT_CONFIRMATION = `Oi {nome}! Agendamento confirmado 🤎\n\n*{servico}*\n{data} às {horario}\n\nQualquer coisa é só me chamar!`;
 
-const DEFAULT_REMINDER = `Oi {nome}! Passando pra lembrar do seu horário amanhã 🤎\n\n*{servico}* às {horario}\n\nMe responde *SIM* pra confirmar ou *NÃO* pra cancelar`;
+const DEFAULT_REMINDER = `Oi {nome}! Passando pra lembrar do seu horário {quando} 🤎\n\n*{servico}* às {horario}\n\nMe responde *SIM* pra confirmar ou *NÃO* pra cancelar`;
 
 const DEFAULT_RESCHEDULE = `Oi {nome}! Precisei reagendar o seu horário 🤎\n\n*{servico}*\n{data} às {horario}\n\nQualquer dúvida é só falar!`;
 
@@ -378,7 +391,8 @@ function WhatsAppSection({
         Variáveis disponíveis: <code className="rounded bg-brand-50 px-1">{"{nome}"}</code>{" "}
         <code className="rounded bg-brand-50 px-1">{"{servico}"}</code>{" "}
         <code className="rounded bg-brand-50 px-1">{"{data}"}</code>{" "}
-        <code className="rounded bg-brand-50 px-1">{"{horario}"}</code>
+        <code className="rounded bg-brand-50 px-1">{"{horario}"}</code>{" "}
+        <code className="rounded bg-brand-50 px-1">{"{quando}"}</code> (hoje ou amanhã, só no lembrete)
       </p>
 
       <div className="space-y-6">

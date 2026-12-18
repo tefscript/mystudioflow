@@ -311,7 +311,8 @@ function ClientDetail({
   }, [client.id]);
 
   const handleDelete = async () => {
-    if (!confirm(`Remover ${client.name}?`)) return;
+    const aviso = `Remover ${client.name}? Os horários futuros dela serão cancelados. O histórico continua contando no faturamento.`;
+    if (!confirm(aviso)) return;
     setDeleting(true);
     try {
       await clientsApi.delete(client.id);

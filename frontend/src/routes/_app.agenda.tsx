@@ -846,6 +846,13 @@ function AptBlock({
   );
 }
 
+const waStatusText: Record<NonNullable<Appointment["wa_status"]>, string> = {
+  enviado: "Mensagem de WhatsApp enviada",
+  falhou: "A mensagem de WhatsApp não foi enviada. Avise a cliente por outro meio.",
+  nao_conectado: "WhatsApp não conectado: a cliente não recebeu mensagem.",
+  telefone_invalido: "Telefone da cliente incompleto: ela não recebeu mensagem.",
+};
+
 // ── apt detail modal ───────────────────────────────────────
 function AptDetailModal({
   apt,
@@ -922,6 +929,16 @@ function AptDetailModal({
           {apt.notes && (
             <p className="border-t border-border pt-3 text-xs text-brand-900/50">{apt.notes}</p>
           )}
+          {apt.wa_status && (
+            <p
+              className={cn(
+                "border-t border-border pt-3 text-xs",
+                apt.wa_status === "enviado" ? "text-brand-900/50" : "font-semibold text-amber-700",
+              )}
+            >
+              {waStatusText[apt.wa_status]}
+            </p>
+          )}
         </div>
 
         {/* Status */}
@@ -938,8 +955,8 @@ function AptDetailModal({
                     const updated = await appointmentsApi.setStatus(apt.id, s);
                     onUpdate(updated);
                     toast.success("Status atualizado!");
-                  } catch {
-                    toast.error("Erro ao atualizar status");
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Erro ao atualizar status");
                   }
                 }}
                 className={cn(

@@ -17,6 +17,7 @@ import {
   LogOut,
   CheckCircle2,
   XCircle,
+  AlertTriangle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -178,7 +179,7 @@ function NotificationButton() {
           <p className="text-sm font-semibold">Notificações</p>
           {items.length === 0 ? (
             <p className="mt-3 text-xs text-brand-900/50">
-              Nenhuma confirmação ou cancelamento nos últimos 7 dias.
+              Nenhuma novidade nos últimos 7 dias.
             </p>
           ) : (
             <ul className="mt-3 max-h-80 space-y-2 overflow-y-auto">
@@ -193,15 +194,19 @@ function NotificationButton() {
                       isNew && "bg-brand-50",
                     )}
                   >
-                    {n.type === "confirmado" ? (
+                    {n.type === "confirmado" && (
                       <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
-                    ) : (
+                    )}
+                    {n.type === "cancelado" && (
                       <XCircle className="mt-0.5 size-4 shrink-0 text-red-500" />
+                    )}
+                    {n.type === "falha_whatsapp" && (
+                      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
                     )}
                     <div>
                       <p>
                         <span className="font-semibold">{n.client_name}</span>{" "}
-                        {n.type === "confirmado" ? "confirmou" : "cancelou"} o horário de {d}/{m} às{" "}
+                        {notificationText[n.type]} de {d}/{m} às{" "}
                         {n.time}
                       </p>
                       <p className="mt-0.5 text-brand-900/50">{timeAgo(n.at)}</p>
@@ -216,6 +221,12 @@ function NotificationButton() {
     </div>
   );
 }
+
+const notificationText = {
+  confirmado: "confirmou o horário",
+  cancelado: "cancelou o horário",
+  falha_whatsapp: "não recebeu o WhatsApp do horário",
+} as const;
 
 const LAST_SEEN_KEY = "sf_notifications_seen";
 

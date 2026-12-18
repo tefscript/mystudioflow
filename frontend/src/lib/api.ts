@@ -46,6 +46,12 @@ async function req<T>(
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
+  // sessao vencida ou derrubada por troca de senha: volta pro login
+  if (res.status === 401 && token && path !== "/auth/login") {
+    clearToken();
+    globalThis.location.assign("/");
+  }
+
   const data = await res.json();
   if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
   return data as T;
@@ -56,6 +62,9 @@ async function req<T>(
 // ---------------------------------------------------------------------------
 
 export type AppointmentStatus = "confirmado" | "aguardando" | "concluido" | "cancelado";
+
+// resultado da ultima mensagem de WhatsApp do agendamento
+export type WaStatus = "enviado" | "falhou" | "nao_conectado" | "telefone_invalido";
 
 export interface User {
   id: string;
@@ -115,6 +124,7 @@ export interface Appointment {
   duration: number;
   status: AppointmentStatus;
   notes?: string;
+  wa_status?: WaStatus | null;
 }
 
 export interface DashboardData {
@@ -245,7 +255,7 @@ export const dashboardApi = {
 
 export interface AppNotification {
   id: string;
-  type: "confirmado" | "cancelado";
+  type: "confirmado" | "cancelado" | "falha_whatsapp";
   client_name: string;
   date: string;
   time: string;
@@ -270,7 +280,8 @@ export const settingsApi = {
 // ---------------------------------------------------------------------------
 
 export const profileApi = {
-  update: (data: Partial<User> & { password?: string }) => req<User>("PUT", "/profile", data),
+  update: (data: Partial<User> & { password?: string; current_password?: string }) =>
+    req<User & { token?: string }>("PUT", "/profile", data),
 };
 
 // ---------------------------------------------------------------------------
