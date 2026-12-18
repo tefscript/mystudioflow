@@ -1,5 +1,6 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
+import { visibleAppointments } from "../lib/team";
 import { requireAuth, AuthRequest } from "../middleware/auth";
 
 const router = Router();
@@ -13,7 +14,7 @@ router.get("/", async (req: AuthRequest, res: Response): Promise<void> => {
 
   const appointments = await prisma.appointment.findMany({
     where: {
-      userId: req.userId!,
+      ...visibleAppointments(req),
       updatedAt: { gte: since },
       OR: [
         { status: { in: ["confirmado", "cancelado"] } },

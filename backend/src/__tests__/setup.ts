@@ -6,6 +6,7 @@ vi.mock("../lib/prisma", () => {
     user: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
+      findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
     },
@@ -53,7 +54,9 @@ vi.mock("../lib/prisma", () => {
 });
 
 // versao da sessao sempre 0; quem testa sessao derrubada troca o retorno
-vi.mock("../lib/session", () => ({ getTokenVersion: vi.fn().mockResolvedValue(0) }));
+vi.mock("../lib/session", () => ({ 
+  getSession: vi.fn().mockResolvedValue({ tokenVersion: 0, role: "dona", ownerId: null, active: true }),
+ }));
 
 // Mock dos serviços externos — sem chamadas reais a WhatsApp ou e-mail
 vi.mock("../services/whatsapp", () => ({
@@ -66,6 +69,8 @@ vi.mock("../services/whatsapp", () => ({
 
 vi.mock("../services/email", () => ({
   sendPasswordResetEmail: vi.fn().mockResolvedValue(undefined),
+  sendInviteEmail: vi.fn().mockResolvedValue(undefined),
+  inviteUrl: (token: string) => `https://exemplo.test/reset-password?token=${token}&convite=1`,
 }));
 
 // Mock do cron para não disparar jobs durante testes

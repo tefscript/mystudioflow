@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { authApi, clearToken, notificationsApi } from "@/lib/api";
 import {
   LayoutDashboard,
@@ -252,6 +252,7 @@ function timeAgo(iso: string): string {
 function SidebarContent() {
   const location = useLocation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { data: user } = useQuery({ queryKey: ["me"], queryFn: authApi.me });
   const initials = user?.studio_name
     ? user.studio_name
@@ -264,6 +265,8 @@ function SidebarContent() {
 
   function logout() {
     clearToken();
+    // sem isso a proxima pessoa a entrar veria os dados guardados desta
+    queryClient.clear();
     navigate({ to: "/" });
   }
 
@@ -303,7 +306,7 @@ function SidebarContent() {
           </div>
           <div className="min-w-0 overflow-hidden">
             <p className="truncate text-sm font-semibold">{user?.studio_name ?? "StudioFlow"}</p>
-            <p className="truncate text-xs text-capa-texto/70">{user?.email ?? ""}</p>
+            <p className="truncate text-xs text-capa-texto/70">{user?.role && user.role !== "dona" ? user.name : (user?.email ?? "")}</p>
           </div>
         </div>
         <button

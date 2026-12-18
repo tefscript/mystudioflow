@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import app from "../app";
 import { forgotLimiter, loginAccountLimiter, loginIpLimiter, loginLimiter } from "../routes/auth";
-import { getTokenVersion } from "../lib/session";
+import { getSession } from "../lib/session";
 import prisma from "../lib/prisma";
 import { sendPasswordResetEmail } from "../services/email";
 
@@ -57,7 +57,9 @@ describe("sessao derrubada", () => {
     ["senha trocada depois que o token saiu", 1],
     ["conta que nao existe mais", null],
   ])("recusa o token: %s", async (_nome, versao) => {
-    vi.mocked(getTokenVersion).mockResolvedValueOnce(versao);
+    vi.mocked(getSession).mockResolvedValueOnce(
+      versao === null ? null : { tokenVersion: versao, role: "dona", ownerId: null, active: true },
+    );
 
     const res = await request(app)
       .get("/api/auth/me")
@@ -125,9 +127,9 @@ describe("POST /api/auth/login", () => {
       .post("/api/auth/login")
       .send({ email: "ISABEL@TESTE.COM", password: "senha123" });
 
-    expect(prisma.user.findUnique).toHaveBeenCalledWith({
-      where: { email: "isabel@teste.com" },
-    });
+    expect(prisma.user.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { email: "isabel@teste.com" } }),
+    );
   });
 });
 

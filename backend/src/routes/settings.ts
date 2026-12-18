@@ -1,6 +1,7 @@
 import { Router, Response } from "express";
 import { z } from "zod";
 import prisma from "../lib/prisma";
+import { onlyOwner } from "../lib/team";
 import { requireAuth, AuthRequest } from "../middleware/auth";
 
 const router = Router();
@@ -59,7 +60,7 @@ router.get("/", async (req: AuthRequest, res: Response): Promise<void> => {
   res.json(formatSettings(settings));
 });
 
-router.put("/", async (req: AuthRequest, res: Response): Promise<void> => {
+router.put("/", onlyOwner, async (req: AuthRequest, res: Response): Promise<void> => {
   const parse = settingsSchema.safeParse(req.body);
   if (!parse.success) {
     res.status(400).json({ error: parse.error.errors[0].message });

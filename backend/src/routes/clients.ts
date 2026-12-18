@@ -1,6 +1,7 @@
 import { Router, Response } from "express";
 import { z } from "zod";
 import prisma from "../lib/prisma";
+import { onlyOwner, seesValues, visibleAppointments } from "../lib/team";
 import { requireAuth, AuthRequest } from "../middleware/auth";
 import { toDateStr } from "../lib/dates";
 
@@ -66,7 +67,7 @@ router.get("/:id/appointments", async (req: AuthRequest, res: Response): Promise
   }
 
   const appointments = await prisma.appointment.findMany({
-    where: { clientId: id, userId: req.userId! },
+    where: { clientId: id, ...visibleAppointments(req) },
     include: { services: { include: { service: true } } },
     orderBy: [{ date: "desc" }, { time: "desc" }],
   });
@@ -79,7 +80,9 @@ router.get("/:id/appointments", async (req: AuthRequest, res: Response): Promise
       status: apt.status,
       notes: apt.notes,
       service_name: apt.services.map((s) => s.service.name).join(" + "),
-      total: apt.services.reduce((sum, s) => sum + Number(s.price ?? s.service.price), 0),
+      total: seesValues(req)
+        ? apt.services.reduce((sum, s) => sum + Number(s.price ?? s.service.price), 0)
+        : null,
     })),
   );
 });
@@ -133,7 +136,7 @@ router.put("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
   res.json(client);
 });
 
-router.delete("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete("/:id", onlyOwner, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = String(req.params.id);
   const existing = await prisma.client.findFirst({
     where: { id, userId: req.userId!, archivedAt: null },

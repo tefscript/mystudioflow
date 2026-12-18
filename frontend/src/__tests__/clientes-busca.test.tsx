@@ -32,6 +32,9 @@ vi.mock("@/lib/api", () => ({
   },
 }));
 
+// quem esta logada: a dona
+vi.mock("@/hooks/use-team", () => ({ useMe: () => ({ role: "dona" }) }));
+
 import { Route } from "../routes/_app.clientes";
 
 const ClientesPage = Route.options.component as React.ComponentType;

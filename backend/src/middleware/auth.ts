@@ -1,9 +1,13 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
-import { getTokenVersion } from "../lib/session";
+import { getSession, type Role } from "../lib/session";
 
 export interface AuthRequest extends Request {
+  // estudio: id da dona. E com ele que clientes, servicos e agendamentos sao guardados
   userId?: string;
+  // quem esta logada. Igual ao userId quando e a propria dona
+  memberId?: string;
+  role?: Role;
 }
 
 export async function requireAuth(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
@@ -30,16 +34,18 @@ export async function requireAuth(req: AuthRequest, res: Response, next: NextFun
 
   try {
     // token emitido antes da ultima troca de senha nao vale mais
-    const version = await getTokenVersion(payload.userId);
-    if (version === null || version !== (payload.tv ?? 0)) {
+    const session = await getSession(payload.userId);
+    if (!session?.active || session.tokenVersion !== (payload.tv ?? 0)) {
       res.status(401).json({ error: "Sessão encerrada. Entre novamente." });
       return;
     }
+    req.memberId = payload.userId;
+    req.userId = session.ownerId ?? payload.userId;
+    req.role = session.role;
   } catch {
     res.status(503).json({ error: "Serviço indisponível. Tente novamente." });
     return;
   }
 
-  req.userId = payload.userId;
   next();
 }

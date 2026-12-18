@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { Router, Request, Response } from "express";
+import { onlyOwner } from "../lib/team";
 import { requireAuth, AuthRequest } from "../middleware/auth";
 import prisma from "../lib/prisma";
 import { sendWhatsAppMessage, logWhatsAppError } from "../services/whatsapp";
@@ -120,7 +121,7 @@ router.post("/webhook", async (req: Request, res: Response): Promise<void> => {
   }
 });
 
-router.use(requireAuth);
+router.use(requireAuth, onlyOwner);
 
 async function getEvolutionConfig(userId: string) {
   const settings = await prisma.settings.findUnique({ where: { userId } });

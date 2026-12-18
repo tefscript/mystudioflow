@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { PageHeader, PrimaryButton } from "@/components/AppShell";
+import { useMe } from "@/hooks/use-team";
 import { servicesApi } from "@/lib/api";
 import type { Service } from "@/lib/api";
 import { Pencil, Trash2, X, Loader2 } from "lucide-react";
@@ -11,6 +12,7 @@ export const Route = createFileRoute("/_app/servicos")({
 });
 
 function ServicosPage() {
+  const isOwner = useMe()?.role === "dona";
   const [list, setList] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Service | null>(null);
@@ -33,16 +35,18 @@ function ServicosPage() {
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Serviços"
-        subtitle="Gerencie os serviços oferecidos no seu estúdio."
+        subtitle={isOwner ? "Gerencie os serviços oferecidos no seu estúdio." : "Tabela de serviços do estúdio."}
         action={
-          <PrimaryButton
-            onClick={() => {
-              setEditing(null);
-              setOpen(true);
-            }}
-          >
-            Novo serviço
-          </PrimaryButton>
+          isOwner && (
+            <PrimaryButton
+              onClick={() => {
+                setEditing(null);
+                setOpen(true);
+              }}
+            >
+              Novo serviço
+            </PrimaryButton>
+          )
         }
       />
 
@@ -77,32 +81,36 @@ function ServicosPage() {
                       </div>
                       <p className="text-sm text-brand-900/70">{s.duration} min</p>
                     </div>
-                    <button
-                      aria-label={`Editar ${s.name}`}
-                      onClick={() => {
-                        setEditing(s);
-                        setOpen(true);
-                      }}
-                      className="rounded-lg p-2 text-brand-700 hover:bg-brand-100"
-                    >
-                      <Pencil className="size-4" />
-                    </button>
-                    <button
-                      aria-label={`Remover ${s.name}`}
-                      onClick={async () => {
-                        if (!confirm(`Remover "${s.name}"?`)) return;
-                        try {
-                          await servicesApi.delete(s.id);
-                          setList((prev) => prev.filter((x) => x.id !== s.id));
-                          toast.success("Serviço removido");
-                        } catch (err) {
-                          toast.error(err instanceof Error ? err.message : "Erro ao remover");
-                        }
-                      }}
-                      className="-ml-2 rounded-lg p-2 text-brand-900/60 hover:bg-brand-100 hover:text-destructive"
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
+                    {isOwner && (
+                      <>
+                        <button
+                          aria-label={`Editar ${s.name}`}
+                          onClick={() => {
+                            setEditing(s);
+                            setOpen(true);
+                          }}
+                          className="rounded-lg p-2 text-brand-700 hover:bg-brand-100"
+                        >
+                          <Pencil className="size-4" />
+                        </button>
+                        <button
+                          aria-label={`Remover ${s.name}`}
+                          onClick={async () => {
+                            if (!confirm(`Remover "${s.name}"?`)) return;
+                            try {
+                              await servicesApi.delete(s.id);
+                              setList((prev) => prev.filter((x) => x.id !== s.id));
+                              toast.success("Serviço removido");
+                            } catch (err) {
+                              toast.error(err instanceof Error ? err.message : "Erro ao remover");
+                            }
+                          }}
+                          className="-ml-2 rounded-lg p-2 text-brand-900/60 hover:bg-brand-100 hover:text-destructive"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>

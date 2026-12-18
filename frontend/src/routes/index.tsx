@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Mail, Lock, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Cilios } from "@/components/Cilios";
@@ -14,6 +15,7 @@ function LoginPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,6 +26,7 @@ function LoginPage() {
     setLoading(true);
     try {
       const { token, user } = await authApi.login(email, password);
+      queryClient.clear();
       setToken(token);
       toast.success(`Bem-vinda de volta, ${user.name.split(" ")[0]}!`);
       navigate({ to: "/dashboard" });

@@ -1,10 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/AppShell";
+import { useMe } from "@/hooks/use-team";
+import { TeamSection } from "@/components/TeamSection";
 import { setToken, settingsApi, profileApi, whatsappApi } from "@/lib/api";
 import type { Settings, User } from "@/lib/api";
 import {
   User as UserIcon,
+  Users,
   MessageCircle,
   Sliders,
   Loader2,
@@ -20,11 +23,13 @@ export const Route = createFileRoute("/_app/configuracoes")({
 
 const sections = [
   { id: "perfil", label: "Perfil", icon: UserIcon },
+  { id: "equipe", label: "Equipe", icon: Users },
   { id: "whatsapp", label: "WhatsApp", icon: MessageCircle },
   { id: "preferencias", label: "Preferências", icon: Sliders },
 ];
 
 function SettingsPage() {
+  const isOwner = useMe()?.role === "dona";
   const [active, setActive] = useState("perfil");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loadingSettings, setLoadingSettings] = useState(true);
@@ -56,7 +61,7 @@ function SettingsPage() {
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[220px_1fr]">
         <nav className="space-y-1">
-          {sections.map((s) => (
+          {(isOwner ? sections : sections.slice(0, 1)).map((s) => (
             <button
               key={s.id}
               onClick={() => setActive(s.id)}
@@ -80,6 +85,7 @@ function SettingsPage() {
           ) : (
             <>
               {active === "perfil" && <PerfilSection />}
+              {active === "equipe" && isOwner && <TeamSection />}
               {active === "whatsapp" && settings && (
                 <WhatsAppSection settings={settings} onChange={saveSettings} />
               )}
@@ -162,7 +168,7 @@ function PerfilSection() {
   return (
     <form onSubmit={save}>
       <h2 className="mb-1 font-serif text-2xl font-semibold">Perfil</h2>
-      <p className="mb-8 text-sm text-brand-900/70">Informações do seu estúdio e da sua conta.</p>
+      <p className="mb-8 text-sm text-brand-900/70">{user?.role === "dona" ? "Informações do seu estúdio e da sua conta." : "Informações da sua conta."}</p>
 
       <div className="mb-8 flex items-center gap-5">
         <div className="flex size-20 items-center justify-center rounded-full bg-brand-100 font-serif text-2xl font-semibold text-brand-700">
@@ -178,9 +184,11 @@ function PerfilSection() {
         <Field label="Nome">
           <Input value={name} onChange={setName} />
         </Field>
-        <Field label="Nome do estúdio">
-          <Input value={studio} onChange={setStudio} />
-        </Field>
+        {user?.role === "dona" && (
+          <Field label="Nome do estúdio">
+            <Input value={studio} onChange={setStudio} />
+          </Field>
+        )}
         <Field label="E-mail">
           <Input value={email} onChange={setEmail} type="email" />
         </Field>

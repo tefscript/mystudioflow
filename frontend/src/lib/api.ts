@@ -72,6 +72,24 @@ export interface User {
   email: string;
   studio_name: string;
   whatsapp?: string;
+  role: Role;
+}
+
+export type Role = "dona" | "profissional" | "recepcao";
+
+export interface TeamMember {
+  id: string;
+  name: string;
+  role: Role;
+  active: boolean;
+  // so a dona recebe estes dois
+  email?: string;
+  pending?: boolean;
+}
+
+export interface Invite {
+  email_sent: boolean;
+  invite_url: string;
 }
 
 export interface Client {
@@ -91,7 +109,8 @@ export interface ClientHistoryItem {
   status: AppointmentStatus;
   notes?: string | null;
   service_name: string;
-  total: number;
+  // valores vem nulos pra recepcao
+  total: number | null;
 }
 
 export interface Service {
@@ -112,13 +131,15 @@ export interface AppointmentService {
 export interface Appointment {
   id: string;
   client_id: string;
+  professional_id: string;
+  professional_name: string | null;
   service_id: string;
   services: AppointmentService[];
   client_name: string;
   client_phone?: string;
   clientInitials: string;
   service_name: string;
-  service_price: number;
+  service_price: number | null;
   date: string;
   time: string;
   duration: number;
@@ -132,12 +153,12 @@ export interface DashboardData {
     todayAppointments: number;
     upcoming: number;
     totalClients: number;
-    estimatedRevenue: number;
-    weekRevenue: number;
+    estimatedRevenue: number | null;
+    weekRevenue: number | null;
     newClients: number;
     retentionRate: number;
   };
-  revenueWeek: { day: string; value: number }[];
+  revenueWeek: { day: string; value: number }[] | null;
   popularServices: { name: string; count: number }[];
 }
 
@@ -219,7 +240,7 @@ export const servicesApi = {
 // ---------------------------------------------------------------------------
 
 export const appointmentsApi = {
-  list: (filters?: { date?: string; status?: string }) =>
+  list: (filters?: { date?: string; status?: string; professional_id?: string }) =>
     req<Appointment[]>("GET", "/appointments", undefined, filters),
 
   get: (id: string) => req<Appointment>("GET", `/appointments/${id}`),
@@ -230,6 +251,7 @@ export const appointmentsApi = {
     date: string;
     time: string;
     notes?: string;
+    professional_id?: string;
   }) => req<Appointment>("POST", "/appointments", data),
 
   update: (id: string, data: Partial<Appointment> & { service_ids?: string[] }) =>
@@ -239,6 +261,22 @@ export const appointmentsApi = {
     req<Appointment>("PATCH", `/appointments/${id}/status`, { status }),
 
   delete: (id: string) => req<{ message: string }>("DELETE", `/appointments/${id}`),
+};
+
+// ---------------------------------------------------------------------------
+// Team API
+// ---------------------------------------------------------------------------
+
+export const teamApi = {
+  list: () => req<TeamMember[]>("GET", "/team"),
+
+  create: (data: { name: string; email: string; role: Role }) =>
+    req<TeamMember & Invite>("POST", "/team", data),
+
+  update: (id: string, data: { name?: string; role?: Role; active?: boolean }) =>
+    req<TeamMember>("PUT", `/team/${id}`, data),
+
+  invite: (id: string) => req<Invite>("POST", `/team/${id}/invite`),
 };
 
 // ---------------------------------------------------------------------------

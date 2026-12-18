@@ -7,12 +7,14 @@ import { authApi } from "@/lib/api";
 export const Route = createFileRoute("/reset-password")({
   validateSearch: (search: Record<string, unknown>) => ({
     token: (search.token as string) ?? "",
+    // veio do convite da equipe: e a primeira senha, nao uma troca
+    convite: search.convite ? 1 : undefined,
   }),
   component: ResetPasswordPage,
 });
 
 function ResetPasswordPage() {
-  const { token } = Route.useSearch();
+  const { token, convite } = Route.useSearch();
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -76,15 +78,17 @@ function ResetPasswordPage() {
             <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-full bg-emerald-100">
               <CheckCircle className="size-7 text-emerald-600" />
             </div>
-            <h2 className="font-serif text-2xl font-semibold">Senha redefinida!</h2>
+            <h2 className="font-serif text-2xl font-semibold">{convite ? "Tudo pronto!" : "Senha redefinida!"}</h2>
             <p className="mt-2 text-sm text-brand-900/70">
-              Sua senha foi atualizada. Redirecionando para o login...
+              {convite ? "Sua senha foi criada." : "Sua senha foi atualizada."} Redirecionando para o login...
             </p>
           </div>
         ) : (
           <>
-            <h1 className="font-serif text-3xl font-semibold">Nova senha</h1>
-            <p className="mt-2 text-brand-900/70">Escolha uma nova senha para sua conta.</p>
+            <h1 className="font-serif text-3xl font-semibold">{convite ? "Crie sua senha" : "Nova senha"}</h1>
+            <p className="mt-2 text-brand-900/70">{convite
+                ? "É com ela e o seu e-mail que você vai entrar no StudioFlow."
+                : "Escolha uma nova senha para sua conta."}</p>
 
             <form onSubmit={onSubmit} className="mt-8 space-y-5">
               <div>
@@ -127,7 +131,7 @@ function ResetPasswordPage() {
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-action text-sm font-semibold text-white transition-all hover:bg-action-hover disabled:opacity-70"
               >
                 {loading ? <Loader2 className="size-4 animate-spin" /> : null}
-                {loading ? "Salvando..." : "Redefinir senha"}
+                {loading ? "Salvando..." : convite ? "Criar senha" : "Redefinir senha"}
               </button>
             </form>
 

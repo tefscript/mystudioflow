@@ -2,10 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { PageHeader, PrimaryButton, SecondaryButton } from "@/components/AppShell";
 import { Cilios } from "@/components/Cilios";
-import { dashboardApi, authApi, appointmentsApi } from "@/lib/api";
+import { dashboardApi, appointmentsApi } from "@/lib/api";
 import type { DashboardData, Appointment } from "@/lib/api";
 import { statusStyles, statusLabels } from "@/lib/mock-data";
-import { useQuery } from "@tanstack/react-query";
+import { useMe, useProfessionals } from "@/hooks/use-team";
 import { MessageCircle, ArrowRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import dicas from "@/lib/dicas.json";
@@ -30,7 +30,8 @@ function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [todayApts, setTodayApts] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
-  const { data: user } = useQuery({ queryKey: ["me"], queryFn: authApi.me });
+  const user = useMe();
+  const { hasTeam } = useProfessionals();
 
   // data no horario de Brasilia: toISOString e UTC e depois das 21h ja vira o dia seguinte
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
@@ -56,7 +57,7 @@ function Dashboard() {
   if (!data) return null;
 
   const { stats, revenueWeek, popularServices } = data;
-  const maxRev = Math.max(...revenueWeek.map((d) => d.value), 1);
+  const maxRev = Math.max(...(revenueWeek ?? []).map((d) => d.value), 1);
 
   const real = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
   const horaAgora = new Date().toLocaleTimeString("pt-BR", {
@@ -67,11 +68,13 @@ function Dashboard() {
   const proxima = todayApts
     .filter((a) => a.time >= horaAgora && (a.status === "confirmado" || a.status === "aguardando"))
     .sort((a, b) => a.time.localeCompare(b.time))[0];
-  const numeros = [
-    { label: "Faturamento de hoje", value: real(stats.estimatedRevenue) },
+  const numeros: { label: string; value: string | number; extra?: string }[] = [
+    stats.estimatedRevenue === null
+      ? { label: "Atendimentos de hoje", value: stats.todayAppointments }
+      : { label: "Faturamento de hoje", value: real(stats.estimatedRevenue) },
     { label: "Próximos agendamentos", value: stats.upcoming },
     {
-      label: "Clientes cadastradas",
+      label: user?.role === "profissional" ? "Minhas clientes" : "Clientes cadastradas",
       value: stats.totalClients,
       extra: stats.newClients > 0 ? `${stats.newClients} novas este mês` : undefined,
     },
@@ -155,7 +158,10 @@ function Dashboard() {
                     <p className={a.status === "cancelado" ? "font-semibold line-through" : "font-semibold"}>
                       {a.client_name}
                     </p>
-                    <p className="truncate text-sm text-brand-900/70">{a.service_name}</p>
+                    <p className="truncate text-sm text-brand-900/70">
+                      {a.service_name}
+                      {hasTeam && a.professional_name && `, com ${a.professional_name}`}
+                    </p>
                   </div>
                   <span className={`rounded-md px-2.5 py-1 text-xs font-medium ${statusStyles[a.status]}`}>
                     {statusLabels[a.status]}
@@ -183,33 +189,35 @@ function Dashboard() {
         {/* Sidebar */}
         <div className="space-y-6">
           {/* Revenue chart */}
-          <div className="rounded-3xl border border-border bg-card p-6">
-            <div className="mb-1 flex items-center justify-between">
-              <h3 className="text-base font-semibold text-brand-900">
-                Faturamento
-              </h3>
-              <span className="text-xs font-semibold text-brand-700">7 dias</span>
-            </div>
-            <p className="mb-5 font-serif text-2xl font-semibold">
-              R$ {stats.weekRevenue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-            </p>
-            <div className="flex h-36 items-stretch gap-2">
-              {revenueWeek.map((d) => (
-                <div key={d.day} title={real(d.value)} className="group flex flex-1 flex-col items-center gap-2">
-                  <div className="relative flex w-full flex-1 items-end">
-                    <div
-                      className="w-full rounded-t-sm bg-brand-500 transition-colors group-hover:bg-brand-600"
-                      style={{
-                        height: `${(d.value / maxRev) * 100}%`,
-                        minHeight: d.value > 0 ? "4px" : "0",
-                      }}
-                    />
+          {revenueWeek && stats.weekRevenue !== null && (
+            <div className="rounded-3xl border border-border bg-card p-6">
+              <div className="mb-1 flex items-center justify-between">
+                <h3 className="text-base font-semibold text-brand-900">
+                  Faturamento
+                </h3>
+                <span className="text-xs font-semibold text-brand-700">7 dias</span>
+              </div>
+              <p className="mb-5 font-serif text-2xl font-semibold">
+                R$ {stats.weekRevenue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+              </p>
+              <div className="flex h-36 items-stretch gap-2">
+                {revenueWeek.map((d) => (
+                  <div key={d.day} title={real(d.value)} className="group flex flex-1 flex-col items-center gap-2">
+                    <div className="relative flex w-full flex-1 items-end">
+                      <div
+                        className="w-full rounded-t-sm bg-brand-500 transition-colors group-hover:bg-brand-600"
+                        style={{
+                          height: `${(d.value / maxRev) * 100}%`,
+                          minHeight: d.value > 0 ? "4px" : "0",
+                        }}
+                      />
+                    </div>
+                    <span className="text-xs text-brand-900/70">{d.day}</span>
                   </div>
-                  <span className="text-xs text-brand-900/70">{d.day}</span>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Quote card */}
           <DicaDoDia />

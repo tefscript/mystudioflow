@@ -2,6 +2,7 @@ import { Router, Response } from "express";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import prisma from "../lib/prisma";
+import { professionalWhere, seesValues, visibleAppointments } from "../lib/team";
 import { requireAuth, AuthRequest } from "../middleware/auth";
 import { sendWhatsAppConfirmation, sendWhatsAppReschedule } from "../services/whatsapp";
 import { trackWhatsApp } from "../lib/waStatus";
@@ -16,6 +17,7 @@ const appointmentSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida (YYYY-MM-DD)"),
   time: z.string().regex(/^\d{2}:\d{2}$/, "Hora inválida (HH:MM)"),
   notes: z.string().optional(),
+  professional_id: z.string().min(1).optional(),
 });
 
 const statusSchema = z.object({
@@ -24,6 +26,7 @@ const statusSchema = z.object({
 
 const includeRelations = {
   client: { select: { name: true, phone: true } },
+  professional: { select: { name: true } },
   services: {
     include: {
       service: { select: { name: true, price: true, duration: true } },
@@ -56,11 +59,13 @@ async function lockDay(tx: Prisma.TransactionClient, userId: string, date: strin
 
 async function hasConflict(
   tx: Prisma.TransactionClient,
-  slot: { userId: string; date: string; time: string; duration: number; ignoreId?: string },
+  slot: { userId: string; professionalId: string; date: string; time: string; duration: number; ignoreId?: string },
 ): Promise<boolean> {
   const dayAppointments = await tx.appointment.findMany({
     where: {
       userId: slot.userId,
+      // cada profissional tem a propria agenda: duas podem atender no mesmo horario
+      ...professionalWhere(slot.userId, slot.professionalId),
       date: slot.date,
       status: { notIn: ["cancelado"] },
       ...(slot.ignoreId ? { id: { not: slot.ignoreId } } : {}),
@@ -70,6 +75,21 @@ async function hasConflict(
   return dayAppointments.some((a) =>
     overlaps(start, slot.duration, timeToMinutes(a.time), a.duration),
   );
+}
+
+// quem vai atender. A profissional so marca pra ela mesma; sem escolha, fica com a dona.
+// Devolve null se a pessoa nao e do estudio, saiu ou e da recepcao
+async function resolveProfessional(req: AuthRequest, pedido?: string): Promise<string | null> {
+  if (req.role === "profissional") {
+    return !pedido || pedido === req.memberId ? req.memberId! : null;
+  }
+  const id = pedido ?? req.userId!;
+  if (id === req.userId) return id;
+  const member = await prisma.user.findFirst({
+    where: { id, ownerId: req.userId!, active: true, role: "profissional" },
+    select: { id: true },
+  });
+  return member?.id ?? null;
 }
 
 // domingo so e aceito se o estudio ligou "permitir agendamentos no domingo"
@@ -82,20 +102,23 @@ async function domingoBloqueado(userId: string, date: string): Promise<boolean> 
   return settings?.prefAllowSunday === false;
 }
 
-function formatAppointment(apt: any) {
+function formatAppointment(req: AuthRequest, apt: any) {
+  const valores = seesValues(req);
   const services = (apt.services ?? []).map((as: any) => ({
     id: as.serviceId,
     name: as.service.name,
-    price: Number(as.price ?? as.service.price),
+    price: valores ? Number(as.price ?? as.service.price) : null,
     duration: as.service.duration,
   }));
 
   const service_name = services.map((s: any) => s.name).join(" + ") || "";
-  const service_price = services.reduce((sum: number, s: any) => sum + s.price, 0);
+  const service_price = valores ? services.reduce((sum: number, s: any) => sum + s.price, 0) : null;
 
   return {
     id: apt.id,
     client_id: apt.clientId,
+    professional_id: apt.professionalId ?? apt.userId,
+    professional_name: apt.professional?.name ?? null,
     service_id: services[0]?.id ?? "",
     services,
     date: apt.date,
@@ -117,10 +140,13 @@ function formatAppointment(apt: any) {
 router.get("/", async (req: AuthRequest, res: Response): Promise<void> => {
   const dateFilter = req.query.date as string | undefined;
   const statusFilter = req.query.status as string | undefined;
+  const professional = typeof req.query.professional_id === "string" ? req.query.professional_id : undefined;
 
   const appointments = await prisma.appointment.findMany({
     where: {
-      userId: req.userId!,
+      ...visibleAppointments(req),
+      // o filtro nunca amplia o que a profissional pode ver
+      ...(professional && req.role !== "profissional" ? professionalWhere(req.userId!, professional) : {}),
       ...(dateFilter ? { date: dateFilter } : {}),
       ...(statusFilter ? { status: statusFilter } : {}),
     },
@@ -128,20 +154,20 @@ router.get("/", async (req: AuthRequest, res: Response): Promise<void> => {
     orderBy: [{ date: "asc" }, { time: "asc" }],
   });
 
-  res.json(appointments.map(formatAppointment));
+  res.json(appointments.map((a) => formatAppointment(req, a)));
 });
 
 router.get("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
   const id = String(req.params.id);
   const apt = await prisma.appointment.findFirst({
-    where: { id, userId: req.userId! },
+    where: { id, ...visibleAppointments(req) },
     include: includeRelations,
   });
   if (!apt) {
     res.status(404).json({ error: "Agendamento não encontrado" });
     return;
   }
-  res.json(formatAppointment(apt));
+  res.json(formatAppointment(req, apt));
 });
 
 router.post("/", async (req: AuthRequest, res: Response): Promise<void> => {
@@ -152,6 +178,12 @@ router.post("/", async (req: AuthRequest, res: Response): Promise<void> => {
   }
 
   const { client_id, service_ids, date, time, notes } = parse.data;
+
+  const professionalId = await resolveProfessional(req, parse.data.professional_id);
+  if (!professionalId) {
+    res.status(400).json({ error: "Profissional inválida" });
+    return;
+  }
 
   if (await domingoBloqueado(req.userId!, date)) {
     res.status(400).json({ error: "Agendamentos no domingo estão desativados nas preferências" });
@@ -176,12 +208,13 @@ router.post("/", async (req: AuthRequest, res: Response): Promise<void> => {
 
   const apt = await prisma.$transaction(async (tx) => {
     await lockDay(tx, req.userId!, date);
-    if (await hasConflict(tx, { userId: req.userId!, date, time, duration: totalDuration })) return null;
+    if (await hasConflict(tx, { userId: req.userId!, professionalId, date, time, duration: totalDuration })) return null;
 
     const novo = await tx.appointment.create({
       data: {
         userId: req.userId!,
         clientId: client_id,
+        professionalId,
         date,
         time,
         duration: totalDuration,
@@ -220,13 +253,13 @@ router.post("/", async (req: AuthRequest, res: Response): Promise<void> => {
     void trackWhatsApp(apt.id, "confirmacao", envio);
   }
 
-  res.status(201).json(formatAppointment(apt));
+  res.status(201).json(formatAppointment(req, apt));
 });
 
 router.put("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
   const id = String(req.params.id);
   const existing = await prisma.appointment.findFirst({
-    where: { id, userId: req.userId! },
+    where: { id, ...visibleAppointments(req) },
     include: includeRelations,
   });
   if (!existing) {
@@ -243,6 +276,17 @@ router.put("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
   const data = parse.data;
   const newDate = data.date ?? existing.date;
   const newTime = data.time ?? existing.time;
+
+  const atual = existing.professionalId ?? existing.userId;
+  let professionalId = atual;
+  if (data.professional_id && data.professional_id !== atual) {
+    const nova = await resolveProfessional(req, data.professional_id);
+    if (!nova) {
+      res.status(400).json({ error: "Profissional inválida" });
+      return;
+    }
+    professionalId = nova;
+  }
 
   if (newDate !== existing.date && (await domingoBloqueado(req.userId!, newDate))) {
     res.status(400).json({ error: "Agendamentos no domingo estão desativados nas preferências" });
@@ -280,10 +324,10 @@ router.put("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
   const mudouHorario = newDate !== existing.date || newTime !== existing.time;
 
   const apt = await prisma.$transaction(async (tx) => {
-    if (existing.status !== "cancelado" && (mudouHorario || totalDuration !== existing.duration)) {
+    if (existing.status !== "cancelado" && (mudouHorario || professionalId !== atual || totalDuration !== existing.duration)) {
       await lockDay(tx, req.userId!, newDate);
       const slot = { date: newDate, time: newTime, duration: totalDuration };
-      if (await hasConflict(tx, { userId: req.userId!, ignoreId: id, ...slot })) return null;
+      if (await hasConflict(tx, { userId: req.userId!, professionalId, ignoreId: id, ...slot })) return null;
     }
 
     if (newServices) {
@@ -297,6 +341,7 @@ router.put("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
       where: { id },
       data: {
         ...(data.client_id ? { clientId: data.client_id } : {}),
+        professionalId,
         ...(data.date ? { date: data.date } : {}),
         ...(data.time ? { time: data.time } : {}),
         duration: totalDuration,
@@ -313,7 +358,7 @@ router.put("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
     return;
   }
 
-  const formatted = formatAppointment(apt);
+  const formatted = formatAppointment(req, apt);
   res.json(formatted);
 
   // avisa cliente se data ou hora mudou
@@ -341,7 +386,7 @@ router.patch("/:id/status", async (req: AuthRequest, res: Response): Promise<voi
   }
 
   const existing = await prisma.appointment.findFirst({
-    where: { id, userId: req.userId! },
+    where: { id, ...visibleAppointments(req) },
   });
   if (!existing) {
     res.status(404).json({ error: "Agendamento não encontrado" });
@@ -353,8 +398,9 @@ router.patch("/:id/status", async (req: AuthRequest, res: Response): Promise<voi
     // cancelado liberou o horario: pra voltar atras, tem que ver se ninguem ocupou
     if (existing.status === "cancelado" && status !== "cancelado") {
       const { date, time, duration } = existing;
+      const professionalId = existing.professionalId ?? existing.userId;
       await lockDay(tx, req.userId!, date);
-      if (await hasConflict(tx, { userId: req.userId!, date, time, duration, ignoreId: id })) return null;
+      if (await hasConflict(tx, { userId: req.userId!, professionalId, date, time, duration, ignoreId: id })) return null;
     }
     return tx.appointment.update({ where: { id }, data: { status }, include: includeRelations });
   });
@@ -364,12 +410,12 @@ router.patch("/:id/status", async (req: AuthRequest, res: Response): Promise<voi
     return;
   }
 
-  res.json(formatAppointment(apt));
+  res.json(formatAppointment(req, apt));
 });
 
 router.delete("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
   const id = String(req.params.id);
-  const existing = await prisma.appointment.findFirst({ where: { id, userId: req.userId! } });
+  const existing = await prisma.appointment.findFirst({ where: { id, ...visibleAppointments(req) } });
   if (!existing) {
     res.status(404).json({ error: "Agendamento não encontrado" });
     return;

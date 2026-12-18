@@ -17,14 +17,22 @@ model User {
   resetToken      String?   @map("reset_token")
   resetTokenExpiry DateTime? @map("reset_token_expiry")
   tokenVersion    Int       @default(0) @map("token_version")
+  ownerId         String?   @map("owner_id")
+  role            String    @default("dona")
+  active          Boolean   @default(true)
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  owner        User?  @relation("Equipe", fields: [ownerId], references: [id], onDelete: Cascade)
+  team         User[] @relation("Equipe")
+  attendances  Appointment[] @relation("Profissional")
 
   appointments Appointment[]
   clients      Client[]
   services     Service[]
   settings     Settings?
 
+  @@index([ownerId])
   @@map("users")
 }
 
@@ -69,6 +77,7 @@ model Appointment {
   id        String   @id @default(uuid())
   userId    String   @map("user_id")
   clientId  String   @map("client_id")
+  professionalId String? @map("professional_id")
   date      String
   time      String
   duration  Int
@@ -80,10 +89,12 @@ model Appointment {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   user     User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  professional User?           @relation("Profissional", fields: [professionalId], references: [id], onDelete: SetNull)
   client   Client               @relation(fields: [clientId], references: [id], onDelete: Cascade)
   services AppointmentService[]
 
   @@index([userId, date])
+  @@index([professionalId, date])
   @@index([clientId])
   @@map("appointments")
 }

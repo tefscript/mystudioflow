@@ -1,6 +1,7 @@
 import { Router, Response } from "express";
 import { z } from "zod";
 import prisma from "../lib/prisma";
+import { onlyOwner } from "../lib/team";
 import { requireAuth, AuthRequest } from "../middleware/auth";
 
 const router = Router();
@@ -33,7 +34,7 @@ router.get("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
   res.json(service);
 });
 
-router.post("/", async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/", onlyOwner, async (req: AuthRequest, res: Response): Promise<void> => {
   const parse = serviceSchema.safeParse(req.body);
   if (!parse.success) {
     res.status(400).json({ error: parse.error.errors[0].message });
@@ -47,7 +48,7 @@ router.post("/", async (req: AuthRequest, res: Response): Promise<void> => {
   res.status(201).json(service);
 });
 
-router.put("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
+router.put("/:id", onlyOwner, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = String(req.params.id);
   const existing = await prisma.service.findFirst({
     where: { id, userId: req.userId! },
@@ -71,7 +72,7 @@ router.put("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
   res.json(service);
 });
 
-router.delete("/:id", async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete("/:id", onlyOwner, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = String(req.params.id);
   const existing = await prisma.service.findFirst({
     where: { id, userId: req.userId! },

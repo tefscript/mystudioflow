@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { Prisma } from "@prisma/client";
 import prisma from "../lib/prisma";
+import { formatUser, withStudio } from "../lib/userView";
 import { requireAuth, AuthRequest } from "../middleware/auth";
 
 const router = Router();
@@ -28,7 +29,7 @@ router.put("/", async (req: AuthRequest, res: Response): Promise<void> => {
   const { name, studio_name, whatsapp, password, current_password } = parse.data;
   const email = parse.data.email?.toLowerCase();
 
-  const atual = await prisma.user.findUnique({ where: { id: req.userId } });
+  const atual = await prisma.user.findUnique({ where: { id: req.memberId } });
   if (!atual) {
     res.status(404).json({ error: "Usuário não encontrado" });
     return;
@@ -46,7 +47,8 @@ router.put("/", async (req: AuthRequest, res: Response): Promise<void> => {
 
   const updateData: Record<string, unknown> = {};
   if (name) updateData.name = name;
-  if (studio_name !== undefined) updateData.studioName = studio_name;
+  // o nome do estudio so a dona muda
+  if (studio_name !== undefined && req.role === "dona") updateData.studioName = studio_name;
   if (email) updateData.email = email;
   if (whatsapp !== undefined) updateData.whatsapp = whatsapp;
   if (password) {
@@ -56,7 +58,11 @@ router.put("/", async (req: AuthRequest, res: Response): Promise<void> => {
 
   let user;
   try {
-    user = await prisma.user.update({ where: { id: req.userId }, data: updateData });
+    user = await prisma.user.update({
+      where: { id: req.memberId },
+      data: updateData,
+      include: withStudio,
+    });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       res.status(409).json({ error: "Este e-mail já está em uso" });
@@ -76,11 +82,7 @@ router.put("/", async (req: AuthRequest, res: Response): Promise<void> => {
 
   res.json({
     ...(token ? { token } : {}),
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    studio_name: user.studioName,
-    whatsapp: user.whatsapp,
+    ...formatUser(user),
   });
 });
 

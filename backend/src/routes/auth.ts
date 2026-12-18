@@ -6,6 +6,8 @@ import { z } from "zod";
 import prisma from "../lib/prisma";
 import { requireAuth, AuthRequest } from "../middleware/auth";
 import { sendPasswordResetEmail } from "../services/email";
+import { hashToken, newResetToken } from "../lib/resetToken";
+import { formatUser, withStudio } from "../lib/userView";
 import { AttemptLimiter } from "../lib/rateLimit";
 
 const router = Router();
@@ -20,11 +22,6 @@ export const forgotLimiter = new AttemptLimiter(3, QUINZE_MIN);
 
 // hash de uma senha que ninguem usa: com e-mail inexistente a resposta demora o mesmo tanto
 const HASH_FALSO = bcrypt.hashSync(crypto.randomBytes(16).toString("hex"), 10);
-
-// no banco fica so o hash do token de redefinicao, o token mesmo vai so no e-mail
-function hashToken(token: string): string {
-  return crypto.createHash("sha256").update(token).digest("hex");
-}
 
 const loginSchema = z.object({
   email: z.string().email("E-mail inválido"),
@@ -59,13 +56,18 @@ router.post("/login", async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
-  const user = await prisma.user.findUnique({ where: { email } });
+  const user = await prisma.user.findUnique({ where: { email }, include: withStudio });
   const valid = await bcrypt.compare(password, user?.password ?? HASH_FALSO);
   if (!user || !valid) {
     loginLimiter.hit(contaIp);
     loginAccountLimiter.hit(email);
     loginIpLimiter.hit(ip);
     res.status(401).json({ error: "E-mail ou senha incorretos" });
+    return;
+  }
+
+  if (user.active === false) {
+    res.status(403).json({ error: "Seu acesso foi desativado. Fale com a dona do estúdio." });
     return;
   }
 
@@ -78,13 +80,7 @@ router.post("/login", async (req: Request, res: Response): Promise<void> => {
 
   res.json({
     token,
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      studio_name: user.studioName,
-      whatsapp: user.whatsapp,
-    },
+    user: formatUser(user),
   });
 });
 
@@ -93,18 +89,12 @@ router.post("/logout", (_req: Request, res: Response): void => {
 });
 
 router.get("/me", requireAuth, async (req: AuthRequest, res: Response): Promise<void> => {
-  const user = await prisma.user.findUnique({ where: { id: req.userId } });
+  const user = await prisma.user.findUnique({ where: { id: req.memberId }, include: withStudio });
   if (!user) {
     res.status(404).json({ error: "Usuário não encontrado" });
     return;
   }
-  res.json({
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    studio_name: user.studioName,
-    whatsapp: user.whatsapp,
-  });
+  res.json(formatUser(user));
 });
 
 router.post("/forgot-password", async (req: Request, res: Response): Promise<void> => {
@@ -123,17 +113,16 @@ router.post("/forgot-password", async (req: Request, res: Response): Promise<voi
   const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
 
   // Sempre retorna sucesso para não vazar se o e-mail existe
-  if (!user) {
+  if (!user || user.active === false) {
     res.json({ message: "Se este e-mail estiver cadastrado, você receberá as instruções em breve." });
     return;
   }
 
-  const token = crypto.randomBytes(32).toString("hex");
-  const expiry = new Date(Date.now() + 60 * 60 * 1000); // 1 hora
+  const { token, data } = newResetToken(60 * 60 * 1000); // 1 hora
 
   await prisma.user.update({
     where: { id: user.id },
-    data: { resetToken: hashToken(token), resetTokenExpiry: expiry },
+    data,
   });
 
   try {
@@ -163,7 +152,7 @@ router.post("/reset-password", async (req: Request, res: Response): Promise<void
     },
   });
 
-  if (!user) {
+  if (!user || user.active === false) {
     res.status(400).json({ error: "Link inválido ou expirado. Solicite um novo." });
     return;
   }

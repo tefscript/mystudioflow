@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useProfessionals } from "@/hooks/use-team";
 import { PageHeader, PrimaryButton } from "@/components/AppShell";
 import { statusLabels, statusStyles } from "@/lib/mock-data";
 import { appointmentsApi, clientsApi, servicesApi, settingsApi } from "@/lib/api";
-import type { Appointment, Client, Service } from "@/lib/api";
+import type { Appointment, Client, Service, TeamMember } from "@/lib/api";
 import {
   ChevronLeft,
   ChevronRight,
@@ -103,6 +104,35 @@ function pxToTime(py: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+// horarios que se encontram dividem a largura em vez de ficar um em cima do outro
+function sideBySide(apts: Appointment[]) {
+  const start = (a: Appointment) => {
+    const [h, m] = a.time.split(":").map(Number);
+    return h * 60 + m;
+  };
+  const place = new Map<string, { left: string; width: string }>();
+  let group: { id: string; lane: number }[] = [];
+  let lanes: number[] = [];
+  let groupEnd = -1;
+  const close = () => {
+    const w = 100 / (lanes.length || 1);
+    group.forEach((g) => place.set(g.id, { left: `${g.lane * w}%`, width: `${w}%` }));
+    group = [];
+    lanes = [];
+  };
+  for (const a of [...apts].sort((x, y) => start(x) - start(y))) {
+    const s = start(a);
+    if (s >= groupEnd) close();
+    let lane = lanes.findIndex((end) => end <= s);
+    if (lane === -1) lane = lanes.length;
+    lanes[lane] = s + a.duration;
+    groupEnd = Math.max(groupEnd, s + a.duration);
+    group.push({ id: a.id, lane });
+  }
+  close();
+  return place;
+}
+
 // ── main page ──────────────────────────────────────────────
 function AgendaPage() {
   const [view, setView] = useState<ViewMode>("day");
@@ -112,6 +142,10 @@ function AgendaPage() {
   const [detailApt, setDetailApt] = useState<Appointment | null>(null);
   const [editApt, setEditApt] = useState<Appointment | null>(null);
   const [newAptSaved, setNewAptSaved] = useState(0);
+  const { professionals, hasTeam } = useProfessionals();
+  // vazio = toda a equipe
+  const [professional, setProfessional] = useState("");
+  const [defaultProfessional, setDefaultProfessional] = useState<string | undefined>();
 
   useEffect(() => {
     const id = setInterval(() => setNewAptSaved((k) => k + 1), 30_000);
@@ -129,8 +163,9 @@ function AgendaPage() {
       });
   }
 
-  function openNew(time?: string) {
+  function openNew(time?: string, professionalId?: string) {
     setDefaultTime(time);
+    setDefaultProfessional(professionalId ?? (professional || undefined));
     setModalOpen(true);
   }
 
@@ -172,6 +207,22 @@ function AgendaPage() {
           ))}
         </div>
 
+        {hasTeam && (
+          <select
+            aria-label="Ver a agenda de"
+            value={professional}
+            onChange={(e) => setProfessional(e.target.value)}
+            className="h-10 rounded-xl border border-border bg-card px-3 text-sm font-medium sm:mr-auto"
+          >
+            <option value="">Toda a equipe</option>
+            {professionals.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
+
         <div className="flex items-center gap-1 sm:gap-3">
           <button aria-label="Anterior" onClick={() => navigate(-1)} className="rounded-xl p-2 hover:bg-brand-100">
             <ChevronLeft className="size-4" />
@@ -193,6 +244,8 @@ function AgendaPage() {
 
       {view === "day" && (
         <DayView
+          professional={professional}
+          professionals={hasTeam ? professionals : []}
           date={baseDate}
           refreshKey={newAptSaved}
           onNewAt={openNew}
@@ -201,6 +254,7 @@ function AgendaPage() {
       )}
       {view === "week" && (
         <WeekView
+          professional={professional}
           baseDate={baseDate}
           refreshKey={newAptSaved}
           onNewAt={openNew}
@@ -213,6 +267,7 @@ function AgendaPage() {
       )}
       {view === "month" && (
         <MonthView
+          professional={professional}
           baseDate={baseDate}
           refreshKey={newAptSaved}
           onDayClick={(d) => {
@@ -226,6 +281,8 @@ function AgendaPage() {
         <AppointmentModal
           onClose={() => setModalOpen(false)}
           defaultDate={toISO(baseDate)}
+          professionals={hasTeam ? professionals : []}
+          defaultProfessional={defaultProfessional}
           defaultTime={defaultTime}
           onSave={(apt) => {
             setModalOpen(false);
@@ -242,6 +299,7 @@ function AgendaPage() {
           apt={editApt}
           onClose={() => setEditApt(null)}
           defaultDate={editApt.date}
+          professionals={hasTeam ? professionals : []}
           defaultTime={editApt.time}
           onSave={(updated) => {
             setEditApt(null);
@@ -255,6 +313,7 @@ function AgendaPage() {
       {detailApt && (
         <AptDetailModal
           apt={detailApt}
+          showProfessional={hasTeam}
           onClose={() => setDetailApt(null)}
           onUpdate={(updated) => setDetailApt(updated)}
           onEdit={() => {
@@ -274,13 +333,17 @@ function AgendaPage() {
 // ── day view ───────────────────────────────────────────────
 function DayView({
   date,
+  professional,
+  professionals,
   refreshKey,
   onNewAt,
   onDetail,
 }: Readonly<{
   date: Date;
+  professional: string;
+  professionals: TeamMember[];
   refreshKey: number;
-  onNewAt: (time?: string) => void;
+  onNewAt: (time?: string, professionalId?: string) => void;
   onDetail: (apt: Appointment) => void;
 }>) {
   const [items, setItems] = useState<Appointment[]>([]);
@@ -290,11 +353,11 @@ function DayView({
   useEffect(() => {
     setLoading(true);
     appointmentsApi
-      .list({ date: toISO(date) })
+      .list({ date: toISO(date), professional_id: professional })
       .then(setItems)
       .catch(() => toast.error("Erro ao carregar agendamentos"))
       .finally(() => setLoading(false));
-  }, [toISO(date), refreshKey]);
+  }, [toISO(date), professional, refreshKey]);
 
   useEffect(() => {
     if (!loading && scrollRef.current) {
@@ -303,19 +366,42 @@ function DayView({
   }, [loading]);
 
   const handleDrop = useCallback(
-    async (aptId: string, newTime: string) => {
+    async (aptId: string, newTime: string, professionalId?: string) => {
       const apt = items.find((a) => a.id === aptId);
-      if (!apt || apt.time === newTime) return;
+      const changedPerson = !!professionalId && professionalId !== apt?.professional_id;
+      if (!apt || (apt.time === newTime && !changedPerson)) return;
       try {
-        const updated = await appointmentsApi.update(aptId, { time: newTime });
+        const updated = await appointmentsApi.update(aptId, {
+          time: newTime,
+          ...(changedPerson ? { professional_id: professionalId } : {}),
+        });
         setItems((prev) => prev.map((a) => (a.id === aptId ? updated : a)));
-        toast.success(`Horário alterado para ${newTime}`);
-      } catch {
-        toast.error("Erro ao mover agendamento");
+        toast.success(
+          changedPerson
+            ? `Agora é com ${updated.professional_name}, às ${newTime}`
+            : `Horário alterado para ${newTime}`,
+        );
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Erro ao mover agendamento");
       }
     },
     [items],
   );
+
+  // uma coluna por profissional. Quem saiu da equipe ainda aparece se tem horario no dia
+  const outras = new Map(
+    items
+      .filter((a) => !professionals.some((p) => p.id === a.professional_id))
+      .map((a) => [a.professional_id, a.professional_name ?? "Sem profissional"]),
+  );
+  const columns: GridColumn[] =
+    professionals.length > 0 && !professional
+      ? [...professionals.map((p) => [p.id, p.name]), ...outras].map(([id, name]) => ({
+          id,
+          name,
+          appointments: items.filter((a) => a.professional_id === id),
+        }))
+      : [{ appointments: items }];
 
   return (
     <div className="rounded-3xl border border-border bg-card overflow-hidden">
@@ -324,9 +410,9 @@ function DayView({
           <Loader2 className="size-6 animate-spin" />
         </div>
       ) : (
-        <div ref={scrollRef} className="overflow-y-auto" style={{ maxHeight: "max(420px, calc(100dvh - 18.5rem))" }}>
+        <div ref={scrollRef} className="overflow-auto" style={{ maxHeight: "max(420px, calc(100dvh - 18.5rem))" }}>
           <TimeGrid
-            appointments={items}
+            columns={columns}
             onNewAt={onNewAt}
             onDetail={onDetail}
             onUpdate={(updated) =>
@@ -344,12 +430,14 @@ function DayView({
 // ── week view ──────────────────────────────────────────────
 function WeekView({
   baseDate,
+  professional,
   refreshKey,
   onNewAt,
   onDetail,
   onDayClick,
 }: Readonly<{
   baseDate: Date;
+  professional: string;
   refreshKey: number;
   onNewAt: (time?: string) => void;
   onDetail: (apt: Appointment) => void;
@@ -364,7 +452,7 @@ function WeekView({
     setLoading(true);
     Promise.all(
       weekDays.map((d) =>
-        appointmentsApi.list({ date: toISO(d) }).then((apts) => ({ date: toISO(d), apts })),
+        appointmentsApi.list({ date: toISO(d), professional_id: professional }).then((apts) => ({ date: toISO(d), apts })),
       ),
     )
       .then((results) => {
@@ -376,7 +464,7 @@ function WeekView({
       })
       .catch(() => toast.error("Erro ao carregar semana"))
       .finally(() => setLoading(false));
-  }, [toISO(startOfWeek(baseDate)), refreshKey]);
+  }, [toISO(startOfWeek(baseDate)), professional, refreshKey]);
 
   useEffect(() => {
     if (!loading && scrollRef.current) {
@@ -407,8 +495,8 @@ function WeekView({
           return next;
         });
         toast.success(`Movido para ${formatDate(newDate)} às ${newTime}`);
-      } catch {
-        toast.error("Erro ao mover agendamento");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Erro ao mover agendamento");
       }
     },
     [aptsByDay],
@@ -499,6 +587,7 @@ function WeekDayColumn({
   onDrop: (aptId: string, time: string, date: string) => void;
 }>) {
   const colRef = useRef<HTMLDivElement>(null);
+  const place = sideBySide(appointments);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -543,8 +632,8 @@ function WeekDayColumn({
           style={{
             position: "absolute",
             top: aptTop(apt.time),
-            left: 2,
-            right: 2,
+            left: `calc(${place.get(apt.id)?.left} + 2px)`,
+            width: `calc(${place.get(apt.id)?.width} - 4px)`,
             height: aptHeight(apt.duration),
           }}
           className={cn(
@@ -553,7 +642,7 @@ function WeekDayColumn({
             apt.status === "cancelado" && "line-through",
           )}
           onClick={() => onDetail(apt)}
-          title={`${apt.client_name} — ${apt.service_name}`}
+          title={`${apt.client_name}, ${apt.service_name}${apt.professional_name ? `, com ${apt.professional_name}` : ""}`}
         >
           <p className="truncate text-[11px] font-semibold">
             {apt.time} {apt.client_name}
@@ -568,10 +657,12 @@ function WeekDayColumn({
 // ── month view ─────────────────────────────────────────────
 function MonthView({
   baseDate,
+  professional,
   refreshKey,
   onDayClick,
 }: Readonly<{
   baseDate: Date;
+  professional: string;
   refreshKey: number;
   onDayClick: (d: Date) => void;
 }>) {
@@ -585,7 +676,7 @@ function MonthView({
     const days = cells.filter(Boolean) as Date[];
     Promise.all(
       days.map((d) =>
-        appointmentsApi.list({ date: toISO(d) }).then((apts) => ({ date: toISO(d), apts })),
+        appointmentsApi.list({ date: toISO(d), professional_id: professional }).then((apts) => ({ date: toISO(d), apts })),
       ),
     )
       .then((results) => {
@@ -597,7 +688,7 @@ function MonthView({
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [baseDate.getFullYear(), baseDate.getMonth(), refreshKey]);
+  }, [baseDate.getFullYear(), baseDate.getMonth(), professional, refreshKey]);
 
   return (
     <div className="rounded-3xl border border-border bg-card overflow-hidden">
@@ -670,22 +761,74 @@ function MonthView({
 }
 
 // ── time grid (day view) ───────────────────────────────────
-function TimeGrid({
-  appointments,
+interface GridColumn {
+  id?: string;
+  name?: string;
+  appointments: Appointment[];
+}
+
+interface GridActions {
+  onNewAt: (time?: string, professionalId?: string) => void;
+  onDetail: (apt: Appointment) => void;
+  onUpdate: (apt: Appointment) => void;
+  onDrop: (aptId: string, newTime: string, professionalId?: string) => void;
+  agora?: string;
+}
+
+function TimeGrid({ columns, ...actions }: Readonly<GridActions & { columns: GridColumn[] }>) {
+  const named = columns.some((c) => c.name);
+
+  return (
+    <div className="w-full min-w-fit">
+      {named && (
+        <div className="sticky top-0 z-30 flex border-b border-border bg-card">
+          <div className="sticky left-0 w-16 shrink-0 border-r border-border bg-card" />
+          {columns.map((c) => (
+            <p
+              key={c.id}
+              className="min-w-44 flex-1 basis-0 truncate border-r border-border px-4 py-3 font-serif font-semibold last:border-r-0"
+            >
+              {c.name}
+            </p>
+          ))}
+        </div>
+      )}
+      <div className="flex">
+        {/* Time labels */}
+        <div
+          className="sticky left-0 z-20 w-16 shrink-0 border-r border-border bg-card"
+          style={{ height: TOTAL_H }}
+        >
+          {HOURS.map((h, i) => (
+            <div
+              key={h}
+              style={{ position: "absolute", top: 16 + i * HOUR_H, right: 0, left: 0 }}
+              className="flex justify-end pr-3"
+            >
+              <span className="text-xs font-semibold text-brand-900/70 leading-none">
+                {String(h).padStart(2, "0")}:00
+              </span>
+            </div>
+          ))}
+        </div>
+        {columns.map((c, i) => (
+          <DayColumn key={c.id ?? i} column={c} {...actions} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DayColumn({
+  column,
   onNewAt,
   onDetail,
   onUpdate,
   onDrop,
   agora,
-}: Readonly<{
-  appointments: Appointment[];
-  onNewAt: (time?: string) => void;
-  onDetail: (apt: Appointment) => void;
-  onUpdate: (apt: Appointment) => void;
-  onDrop: (aptId: string, newTime: string) => void;
-  agora?: string;
-}>) {
+}: Readonly<GridActions & { column: GridColumn }>) {
   const gridRef = useRef<HTMLDivElement>(null);
+  const place = sideBySide(column.appointments);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -697,75 +840,63 @@ function TimeGrid({
     const aptId = e.dataTransfer.getData("aptId");
     if (!aptId || !gridRef.current) return;
     const rect = gridRef.current.getBoundingClientRect();
-    const scrollTop = gridRef.current.closest("[data-scroll]")?.scrollTop ?? 0;
-    const offsetY = e.clientY - rect.top + (scrollTop as number);
-    onDrop(aptId, pxToTime(offsetY));
+    onDrop(aptId, pxToTime(e.clientY - rect.top), column.id);
   };
 
   return (
-    <div className="flex">
-      {/* Time labels */}
-      <div className="w-16 shrink-0 border-r border-border relative" style={{ height: TOTAL_H }}>
-        {HOURS.map((h, i) => (
+    <div
+      ref={gridRef}
+      className={cn(
+        "relative flex-1 basis-0 border-r border-border last:border-r-0",
+        column.name && "min-w-44",
+      )}
+      style={{ height: TOTAL_H }}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+    >
+      {HOURS.map((h, i) => {
+        const hStr = `${String(h).padStart(2, "0")}:00`;
+        return (
           <div
             key={h}
-            style={{ position: "absolute", top: 16 + i * HOUR_H, right: 0, left: 0 }}
-            className="flex justify-end pr-3"
+            role="button"
+            tabIndex={0}
+            style={{
+              position: "absolute",
+              top: 16 + i * HOUR_H,
+              left: 0,
+              right: 0,
+              height: HOUR_H,
+            }}
+            className="border-t border-border/60 group cursor-pointer hover:bg-brand-50 transition-colors"
+            onClick={() => onNewAt(hStr, column.id)}
           >
-            <span className="text-xs font-semibold text-brand-900/70 leading-none">
-              {String(h).padStart(2, "0")}:00
+            <span className="invisible absolute left-4 top-1/2 -translate-y-1/2 text-xs text-brand-700 group-hover:visible">
+              + {hStr}
             </span>
           </div>
-        ))}
-      </div>
+        );
+      })}
 
-      {/* Appointment area */}
-      <div
-        role="button"
-        tabIndex={0}
-        ref={gridRef}
-        className="flex-1 relative"
-        style={{ height: TOTAL_H }}
-        onDragOver={handleDragOver}
-        onDrop={handleDrop}
-      >
-        {HOURS.map((h, i) => {
-          const hStr = `${String(h).padStart(2, "0")}:00`;
-          return (
-            <div
-              key={h}
-              role="button"
-              tabIndex={0}
-              style={{
-                position: "absolute",
-                top: 16 + i * HOUR_H,
-                left: 0,
-                right: 0,
-                height: HOUR_H,
-              }}
-              className="border-t border-border/60 group cursor-pointer hover:bg-brand-50 transition-colors"
-              onClick={() => onNewAt(hStr)}
-            >
-              <span className="invisible absolute left-4 top-1/2 -translate-y-1/2 text-xs text-brand-700 group-hover:visible">
-                + {hStr}
-              </span>
-            </div>
-          );
-        })}
-
-        {agora && (
-          <div
-            className="pointer-events-none absolute inset-x-0 z-20 flex items-center"
-            style={{ top: aptTop(agora) }}
-          >
-            <span className="-ml-1 size-2 rounded-full bg-destructive" />
-            <span className="h-0.5 flex-1 bg-destructive/70" />
-          </div>
-        )}
-        {appointments.map((apt) => (
-          <AptBlock key={apt.id} apt={apt} onDetail={onDetail} onUpdate={onUpdate} />
-        ))}
-      </div>
+      {column.appointments.map((apt) => (
+        <AptBlock
+          key={apt.id}
+          apt={apt}
+          place={place.get(apt.id)}
+          narrow={!!column.name}
+          onDetail={onDetail}
+          onUpdate={onUpdate}
+        />
+      ))}
+      {agora && (
+        <div
+          className="pointer-events-none absolute inset-x-0 flex items-center"
+          style={{ top: aptTop(agora) }}
+        >
+          <span className="-ml-1 size-2 rounded-full bg-destructive" />
+          <span className="h-0.5 flex-1 bg-destructive/70" />
+        </div>
+      )}
     </div>
   );
 }
@@ -773,10 +904,15 @@ function TimeGrid({
 // ── appointment block ──────────────────────────────────────
 function AptBlock({
   apt,
+  place = { left: "0%", width: "100%" },
+  narrow,
   onDetail,
   onUpdate,
 }: Readonly<{
   apt: Appointment;
+  place?: { left: string; width: string };
+  // coluna estreita: o status fica so na janela de detalhe
+  narrow: boolean;
   onDetail: (apt: Appointment) => void;
   onUpdate: (apt: Appointment) => void;
 }>) {
@@ -794,19 +930,25 @@ function AptBlock({
         e.dataTransfer.effectAllowed = "move";
         e.stopPropagation();
       }}
-      style={{ position: "absolute", top, left: 8, right: 8, height }}
+      style={{
+        position: "absolute",
+        top,
+        left: `calc(${place.left} + 6px)`,
+        width: `calc(${place.width} - 12px)`,
+        height,
+      }}
       className={cn(
-        "overflow-hidden rounded-lg hover:brightness-[0.97] z-10 cursor-grab active:cursor-grabbing",
+        "overflow-hidden rounded-lg hover:brightness-[0.97] cursor-grab active:cursor-grabbing",
         statusStyles[apt.status],
       )}
       onClick={() => onDetail(apt)}
     >
-      <div className="flex h-full items-start justify-between gap-2 px-4 py-2">
-        <div className="flex min-w-0 items-center gap-3">
+      <div className={cn("flex h-full items-start justify-between gap-2 py-2", narrow ? "px-3" : "px-4")}>
+        <div className={cn("flex min-w-0", narrow && height > 80 ? "flex-col" : "items-center gap-3")}>
           <span className={cn("shrink-0 font-serif font-semibold", compact ? "text-sm" : "text-lg")}>
             {apt.time}
           </span>
-          <div className="min-w-0">
+          <div className="min-w-0 max-w-full">
             <p className={cn("font-semibold truncate", apt.status === "cancelado" && "line-through", compact ? "text-xs" : "text-sm")}>
               {apt.client_name}
             </p>
@@ -819,7 +961,8 @@ function AptBlock({
         </div>
         <div
           className={cn(
-            "hidden shrink-0 items-center gap-2 sm:flex",
+            "hidden shrink-0 items-center gap-2",
+            !narrow && place.width === "100%" && "sm:flex",
             compact ? "flex-row" : "flex-col items-end",
           )}
         >
@@ -863,12 +1006,14 @@ const waStatusText: Record<NonNullable<Appointment["wa_status"]>, string> = {
 // ── apt detail modal ───────────────────────────────────────
 function AptDetailModal({
   apt,
+  showProfessional,
   onClose,
   onUpdate,
   onEdit,
   onDelete,
 }: Readonly<{
   apt: Appointment;
+  showProfessional: boolean;
   onClose: () => void;
   onUpdate: (apt: Appointment) => void;
   onEdit: () => void;
@@ -931,7 +1076,10 @@ function AptDetailModal({
           </div>
           <div className="flex items-center gap-3 text-sm">
             <User className="size-4 text-brand-700 shrink-0" />
-            <span className="text-brand-900/70">{apt.service_name}</span>
+            <span className="text-brand-900/70">
+              {apt.service_name}
+              {showProfessional && apt.professional_name && `, com ${apt.professional_name}`}
+            </span>
           </div>
           {apt.notes && (
             <p className="border-t border-border pt-3 text-xs text-brand-900/70">{apt.notes}</p>
@@ -1021,15 +1169,23 @@ function AppointmentModal({
   onSave,
   defaultDate,
   defaultTime,
+  professionals,
+  defaultProfessional,
 }: Readonly<{
   apt?: Appointment;
   onClose: () => void;
   onSave: (apt: Appointment) => void;
   defaultDate: string;
   defaultTime?: string;
+  // vazio quando a pessoa trabalha sozinha ou e a propria profissional
+  professionals: TeamMember[];
+  defaultProfessional?: string;
 }>) {
   const isEdit = !!apt;
 
+  const [professionalId, setProfessionalId] = useState(
+    apt?.professional_id ?? defaultProfessional ?? professionals[0]?.id ?? "",
+  );
   const [clientId, setClientId] = useState(apt?.client_id ?? "");
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(
     apt?.services?.map((s) => s.id) ?? [],
@@ -1088,6 +1244,7 @@ function AppointmentModal({
           date,
           time,
           notes,
+          ...(professionals.length > 0 ? { professional_id: professionalId } : {}),
         });
       } else {
         result = await appointmentsApi.create({
@@ -1096,6 +1253,7 @@ function AppointmentModal({
           date,
           time,
           notes,
+          ...(professionals.length > 0 ? { professional_id: professionalId } : {}),
         });
       }
       onSave(result);
@@ -1135,6 +1293,25 @@ function AppointmentModal({
               ))}
             </select>
           </Field>
+
+          {professionals.length > 0 && (
+            <Field label="Profissional">
+              <select
+                value={professionalId}
+                onChange={(e) => setProfessionalId(e.target.value)}
+                className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+              >
+                {apt && !professionals.some((p) => p.id === apt.professional_id) && (
+                  <option value={apt.professional_id}>{apt.professional_name ?? "Sem profissional"}</option>
+                )}
+                {professionals.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
 
           <Field label="Procedimentos" error={errors.service}>
             <div className="rounded-xl border border-border bg-card divide-y divide-border max-h-48 overflow-y-auto">

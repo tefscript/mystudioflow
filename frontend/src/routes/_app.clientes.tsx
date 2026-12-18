@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState, useEffect } from "react";
 import { PageHeader, PrimaryButton } from "@/components/AppShell";
+import { useMe } from "@/hooks/use-team";
 import { clientsApi } from "@/lib/api";
 import type { Client, ClientHistoryItem, AppointmentStatus } from "@/lib/api";
 import { Search, Phone, Mail, X, Loader2, MessageCircle, Pencil } from "lucide-react";
@@ -301,6 +302,7 @@ function ClientDetail({
   onDelete: (id: string) => void;
   onEdit: () => void;
 }>) {
+  const isOwner = useMe()?.role === "dona";
   const [deleting, setDeleting] = useState(false);
   const [history, setHistory] = useState<ClientHistoryItem[] | null>(null);
 
@@ -393,7 +395,8 @@ function ClientDetail({
                       {h.service_name || "Atendimento"}
                     </p>
                     <p className="text-xs text-brand-900/70">
-                      {formatDate(h.date)} às {h.time} · R$ {h.total.toFixed(2).replace(".", ",")}
+                      {formatDate(h.date)} às {h.time}
+                      {h.total !== null && ` · R$ ${h.total.toFixed(2).replace(".", ",")}`}
                     </p>
                   </div>
                   <span
@@ -422,13 +425,15 @@ function ClientDetail({
           >
             <Pencil className="size-4" /> Editar
           </button>
-          <button
-            onClick={handleDelete}
-            disabled={deleting}
-            className="flex h-11 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-600 hover:bg-rose-100 disabled:opacity-70"
-          >
-            {deleting ? <Loader2 className="size-4 animate-spin" /> : "Remover"}
-          </button>
+          {isOwner && (
+            <button
+              onClick={handleDelete}
+              disabled={deleting}
+              className="flex h-11 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-600 hover:bg-rose-100 disabled:opacity-70"
+            >
+              {deleting ? <Loader2 className="size-4 animate-spin" /> : "Remover"}
+            </button>
+          )}
         </div>
       </div>
     </div>
