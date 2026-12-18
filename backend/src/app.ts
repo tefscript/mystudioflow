@@ -10,6 +10,7 @@ import settingsRoutes from "./routes/settings";
 import profileRoutes from "./routes/profile";
 import whatsappRoutes from "./routes/whatsapp";
 import teamRoutes from "./routes/team";
+import subscriptionRoutes from "./routes/subscription";
 import notificationRoutes from "./routes/notifications";
 import prisma from "./lib/prisma";
 
@@ -38,6 +39,7 @@ app.use("/api/settings", settingsRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/whatsapp", whatsappRoutes);
 app.use("/api/team", teamRoutes);
+app.use("/api/subscription", subscriptionRoutes);
 app.use("/api/notifications", notificationRoutes);
 
 app.get("/api/health", async (_req, res) => {

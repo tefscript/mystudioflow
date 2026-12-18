@@ -4,10 +4,11 @@ import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
 import { z } from "zod";
 import prisma from "../lib/prisma";
-import { requireAuth, AuthRequest } from "../middleware/auth";
-import { sendPasswordResetEmail } from "../services/email";
+import { requireLogin, AuthRequest } from "../middleware/auth";
+import { sendPasswordResetEmail, sendSignupEmail, sendAlreadyRegisteredEmail } from "../services/email";
 import { hashToken, newResetToken } from "../lib/resetToken";
 import { formatUser, withStudio } from "../lib/userView";
+import { trialEnd } from "../lib/plans";
 import { AttemptLimiter } from "../lib/rateLimit";
 
 const router = Router();
@@ -19,6 +20,7 @@ export const loginLimiter = new AttemptLimiter(5, QUINZE_MIN);
 export const loginAccountLimiter = new AttemptLimiter(50, QUINZE_MIN);
 export const loginIpLimiter = new AttemptLimiter(50, QUINZE_MIN);
 export const forgotLimiter = new AttemptLimiter(3, QUINZE_MIN);
+export const signupIpLimiter = new AttemptLimiter(10, 60 * 60 * 1000);
 
 // hash de uma senha que ninguem usa: com e-mail inexistente a resposta demora o mesmo tanto
 const HASH_FALSO = bcrypt.hashSync(crypto.randomBytes(16).toString("hex"), 10);
@@ -26,6 +28,14 @@ const HASH_FALSO = bcrypt.hashSync(crypto.randomBytes(16).toString("hex"), 10);
 const loginSchema = z.object({
   email: z.string().email("E-mail inválido"),
   password: z.string().min(1, "Senha é obrigatória"),
+});
+
+const signupSchema = z.object({
+  name: z.string().trim().min(1, "Informe seu nome").max(80, "Nome muito longo"),
+  studio_name: z.string().trim().min(1, "Informe o nome do estúdio").max(80, "Nome do estúdio muito longo"),
+  email: z.string().trim().email("E-mail inválido").max(200),
+  plan: z.enum(["solo", "estudio"]),
+  terms: z.literal(true, { errorMap: () => ({ message: "É preciso aceitar os termos de uso" }) }),
 });
 
 const resetSchema = z.object({
@@ -84,11 +94,66 @@ router.post("/login", async (req: Request, res: Response): Promise<void> => {
   });
 });
 
+// cadastro aberto. Nao pede senha aqui: ela e criada pelo link que chega no e-mail. Assim
+// ninguem abre conta com o e-mail de outra pessoa sabendo a senha
+router.post("/signup", async (req: Request, res: Response): Promise<void> => {
+  const parse = signupSchema.safeParse(req.body);
+  if (!parse.success) {
+    res.status(400).json({ error: parse.error.errors[0].message });
+    return;
+  }
+  const { name, studio_name, plan } = parse.data;
+  const email = parse.data.email.toLowerCase();
+  const ip = req.ip ?? "";
+
+  if (signupIpLimiter.retryAfter(ip) > 0 || forgotLimiter.retryAfter(email) > 0) {
+    res.status(429).json({ error: "Muitos pedidos seguidos. Aguarde alguns minutos." });
+    return;
+  }
+  signupIpLimiter.hit(ip);
+  forgotLimiter.hit(email);
+
+  try {
+    const existing = await prisma.user.findUnique({ where: { email }, include: { subscription: true } });
+    const { token, data } = newResetToken(24 * 60 * 60 * 1000);
+
+    if (!existing) {
+      const senha = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 10);
+      // conta, configuracoes e assinatura nascem juntas: se uma falhar, nenhuma fica no banco
+      await prisma.user.create({
+        data: {
+          name,
+          email,
+          studioName: studio_name,
+          password: senha,
+          ...data,
+          settings: { create: {} },
+          subscription: { create: { plan, accessUntil: trialEnd(), termsAcceptedAt: new Date() } },
+        },
+      });
+      await sendSignupEmail(email, name, token);
+    } else if (existing.subscription && existing.tokenVersion === 0) {
+      // ja pediu e ainda nao criou a senha: link novo
+      await prisma.user.update({ where: { id: existing.id }, data });
+      await sendSignupEmail(email, existing.name, token);
+    } else {
+      await sendAlreadyRegisteredEmail(email, existing.name);
+    }
+  } catch (err) {
+    console.error("Erro no cadastro:", err instanceof Error ? err.message : err);
+    res.status(500).json({ error: "Não conseguimos enviar o e-mail agora. Tente de novo em alguns minutos." });
+    return;
+  }
+
+  // a mesma resposta nos tres casos, pra nao revelar quem ja tem conta
+  res.status(201).json({ message: "Enviamos um link pro seu e-mail." });
+});
+
 router.post("/logout", (_req: Request, res: Response): void => {
   res.json({ message: "Logout realizado" });
 });
 
-router.get("/me", requireAuth, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/me", requireLogin, async (req: AuthRequest, res: Response): Promise<void> => {
   const user = await prisma.user.findUnique({ where: { id: req.memberId }, include: withStudio });
   if (!user) {
     res.status(404).json({ error: "Usuário não encontrado" });
@@ -150,6 +215,7 @@ router.post("/reset-password", async (req: Request, res: Response): Promise<void
       resetToken: hashToken(token),
       resetTokenExpiry: { gt: new Date() },
     },
+    include: { subscription: { select: { id: true } } },
   });
 
   if (!user || user.active === false) {
@@ -166,6 +232,10 @@ router.post("/reset-password", async (req: Request, res: Response): Promise<void
       resetToken: null,
       resetTokenExpiry: null,
       tokenVersion: { increment: 1 },
+      // primeira senha de um estudio novo: os 14 dias contam daqui, nao do preenchimento do cadastro
+      ...(user.subscription && user.tokenVersion === 0
+        ? { subscription: { update: { accessUntil: trialEnd() } } }
+        : {}),
     },
   });
 

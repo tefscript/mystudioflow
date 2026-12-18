@@ -1,8 +1,8 @@
 {
-  "name": "StudioFlow",
-  "short_name": "StudioFlow",
+  "name": "MyStudioFlow",
+  "short_name": "MyStudioFlow",
   "description": "Organize agenda, clientes e atendimentos do seu estúdio de beleza.",
-  "start_url": "/",
+  "start_url": "/entrar",
   "display": "standalone",
   "background_color": "#fdfaf9",
   "theme_color": "#4a3733",

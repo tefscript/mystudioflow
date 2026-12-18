@@ -267,14 +267,14 @@ function SidebarContent() {
     clearToken();
     // sem isso a proxima pessoa a entrar veria os dados guardados desta
     queryClient.clear();
-    navigate({ to: "/" });
+    navigate({ to: "/entrar" });
   }
 
   return (
     <>
       <Link to="/dashboard" className="mb-10 flex items-center gap-3 px-2">
         <img src="/logo.svg" alt="" className="size-9" />
-        <span className="font-serif text-xl font-semibold tracking-tight">StudioFlow</span>
+        <span className="font-serif text-xl font-semibold tracking-tight">MyStudioFlow</span>
       </Link>
 
       <nav className="space-y-1.5">
@@ -305,7 +305,7 @@ function SidebarContent() {
             {initials}
           </div>
           <div className="min-w-0 overflow-hidden">
-            <p className="truncate text-sm font-semibold">{user?.studio_name ?? "StudioFlow"}</p>
+            <p className="truncate text-sm font-semibold">{user?.studio_name ?? "MyStudioFlow"}</p>
             <p className="truncate text-xs text-capa-texto/70">{user?.role && user.role !== "dona" ? user.name : (user?.email ?? "")}</p>
           </div>
         </div>

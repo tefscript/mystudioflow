@@ -2,12 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/AppShell";
 import { useMe } from "@/hooks/use-team";
+import { SubscriptionSection } from "@/components/SubscriptionSection";
 import { TeamSection } from "@/components/TeamSection";
 import { setToken, settingsApi, profileApi, whatsappApi } from "@/lib/api";
 import type { Settings, User } from "@/lib/api";
 import {
   User as UserIcon,
   Users,
+  CreditCard,
   MessageCircle,
   Sliders,
   Loader2,
@@ -18,19 +20,29 @@ import {
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/configuracoes")({
+  validateSearch: (search: Record<string, unknown>): { aba?: string } => ({
+    aba: typeof search.aba === "string" ? search.aba : undefined,
+  }),
   component: SettingsPage,
 });
 
 const sections = [
   { id: "perfil", label: "Perfil", icon: UserIcon },
   { id: "equipe", label: "Equipe", icon: Users },
+  { id: "assinatura", label: "Assinatura", icon: CreditCard },
   { id: "whatsapp", label: "WhatsApp", icon: MessageCircle },
   { id: "preferencias", label: "Preferências", icon: Sliders },
 ];
 
 function SettingsPage() {
-  const isOwner = useMe()?.role === "dona";
-  const [active, setActive] = useState("perfil");
+  const { aba } = Route.useSearch();
+  const me = useMe();
+  const isOwner = me?.role === "dona";
+  const [active, setActive] = useState(aba ?? "perfil");
+  // estudio sem assinatura (cortesia) nao ve a aba
+  const visible = isOwner
+    ? sections.filter((s) => s.id !== "assinatura" || me.subscription)
+    : sections.slice(0, 1);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loadingSettings, setLoadingSettings] = useState(true);
 
@@ -57,11 +69,11 @@ function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Configurações" subtitle="Personalize sua experiência no StudioFlow." />
+      <PageHeader title="Configurações" subtitle="Personalize sua experiência no MyStudioFlow." />
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[220px_1fr]">
         <nav className="space-y-1">
-          {(isOwner ? sections : sections.slice(0, 1)).map((s) => (
+          {visible.map((s) => (
             <button
               key={s.id}
               onClick={() => setActive(s.id)}
@@ -86,6 +98,7 @@ function SettingsPage() {
             <>
               {active === "perfil" && <PerfilSection />}
               {active === "equipe" && isOwner && <TeamSection />}
+              {active === "assinatura" && me?.subscription && <SubscriptionSection user={me} />}
               {active === "whatsapp" && settings && (
                 <WhatsAppSection settings={settings} onChange={saveSettings} />
               )}
@@ -448,7 +461,7 @@ function PreferencesSection({
   return (
     <div>
       <h2 className="mb-1 font-serif text-2xl font-semibold">Preferências</h2>
-      <p className="mb-8 text-sm text-brand-900/70">Ajuste o funcionamento do StudioFlow.</p>
+      <p className="mb-8 text-sm text-brand-900/70">Ajuste o funcionamento do MyStudioFlow.</p>
 
       <div className="space-y-3">
         <Toggle

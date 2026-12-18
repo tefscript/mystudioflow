@@ -8,9 +8,11 @@ export interface AuthRequest extends Request {
   // quem esta logada. Igual ao userId quando e a propria dona
   memberId?: string;
   role?: Role;
+  blocked?: boolean;
 }
 
-export async function requireAuth(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
+// so confere quem e. Use onde a pessoa precisa entrar mesmo com a assinatura vencida
+export async function requireLogin(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) {
     res.status(401).json({ error: "Não autenticado" });
@@ -42,10 +44,22 @@ export async function requireAuth(req: AuthRequest, res: Response, next: NextFun
     req.memberId = payload.userId;
     req.userId = session.ownerId ?? payload.userId;
     req.role = session.role;
+    req.blocked = session.blocked;
   } catch {
     res.status(503).json({ error: "Serviço indisponível. Tente novamente." });
     return;
   }
 
   next();
+}
+
+// o padrao de toda rota: logada e com o estudio em dia
+export async function requireAuth(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
+  await requireLogin(req, res, () => {
+    if (req.blocked) {
+      res.status(402).json({ error: "O acesso do estúdio está pausado. Regularize a assinatura pra continuar." });
+      return;
+    }
+    next();
+  });
 }

@@ -9,6 +9,12 @@ vi.mock("../lib/prisma", () => {
       findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      count: vi.fn(),
+    },
+    subscription: {
+      findUnique: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
     },
     client: {
       findMany: vi.fn(),
@@ -69,6 +75,8 @@ vi.mock("../services/whatsapp", () => ({
 
 vi.mock("../services/email", () => ({
   sendPasswordResetEmail: vi.fn().mockResolvedValue(undefined),
+  sendSignupEmail: vi.fn().mockResolvedValue(undefined),
+  sendAlreadyRegisteredEmail: vi.fn().mockResolvedValue(undefined),
   sendInviteEmail: vi.fn().mockResolvedValue(undefined),
   inviteUrl: (token: string) => `https://exemplo.test/reset-password?token=${token}&convite=1`,
 }));

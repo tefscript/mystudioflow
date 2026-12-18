@@ -32,6 +32,7 @@ export function startReminderJob() {
 
   cron.schedule("*/15 * * * *", async () => {
     try {
+      const tolerancia = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
       const appointments = await prisma.appointment.findMany({
         where: {
           OR: buildWindow(new Date()),
@@ -39,6 +40,8 @@ export function startReminderJob() {
           status: { notIn: ["cancelado"] },
           // pula os estudios que desligaram o lembrete automatico na aba WhatsApp
           NOT: { user: { settings: { is: { waReminder2h: false } } } },
+          // estudio com teste ou assinatura vencida nao dispara mensagem
+          user: { OR: [{ subscription: null }, { subscription: { accessUntil: { gt: tolerancia } } }] },
         },
         include: {
           client: { select: { name: true, phone: true } },

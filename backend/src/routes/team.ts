@@ -7,6 +7,7 @@ import prisma from "../lib/prisma";
 import { requireAuth, AuthRequest } from "../middleware/auth";
 import { onlyOwner } from "../lib/team";
 import { newResetToken } from "../lib/resetToken";
+import { peopleLimit } from "../lib/plans";
 import { toDateStr } from "../lib/dates";
 import { inviteUrl, sendInviteEmail } from "../services/email";
 
@@ -57,7 +58,7 @@ async function invite(member: { id: string; email: string; name: string }, studi
 
   let emailSent = true;
   try {
-    await sendInviteEmail(member.email, member.name, studio?.studioName ?? "StudioFlow", token);
+    await sendInviteEmail(member.email, member.name, studio?.studioName ?? "MyStudioFlow", token);
   } catch (err) {
     console.error("Erro ao enviar convite:", err instanceof Error ? err.message : err);
     emailSent = false;
@@ -84,6 +85,12 @@ router.post("/", onlyOwner, async (req: AuthRequest, res: Response): Promise<voi
     return;
   }
 
+  const cheio = await teamFull(req.userId!);
+  if (cheio) {
+    res.status(409).json({ error: cheio });
+    return;
+  }
+
   let member;
   try {
     member = await prisma.user.create({
@@ -98,7 +105,7 @@ router.post("/", onlyOwner, async (req: AuthRequest, res: Response): Promise<voi
     });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-      res.status(409).json({ error: "Este e-mail já tem uma conta no StudioFlow" });
+      res.status(409).json({ error: "Este e-mail já tem uma conta no MyStudioFlow" });
       return;
     }
     console.error("Erro ao criar acesso da equipe:", err);
@@ -109,6 +116,18 @@ router.post("/", onlyOwner, async (req: AuthRequest, res: Response): Promise<voi
   const convite = await invite(member, req.userId!);
   res.status(201).json({ ...formatMember(member, true), pending: true, ...convite });
 });
+
+// mensagem de erro se o plano nao comporta mais uma pessoa, ou null se cabe
+async function teamFull(studioId: string): Promise<string | null> {
+  const sub = await prisma.subscription.findUnique({ where: { userId: studioId }, select: { plan: true } });
+  const limite = peopleLimit(sub);
+  if (limite === Infinity) return null;
+  const ativas = await prisma.user.count({ where: { ownerId: studioId, active: true } });
+  if (1 + ativas < limite) return null;
+  return limite === 1
+    ? "O plano Solo é pra uma pessoa. Mude pro plano Estúdio pra ter equipe."
+    : `Seu plano é pra até ${limite} pessoas, contando com você.`;
+}
 
 async function findMember(req: AuthRequest, res: Response) {
   const member = await prisma.user.findFirst({
@@ -145,6 +164,14 @@ router.put("/:id", onlyOwner, async (req: AuthRequest, res: Response): Promise<v
       res.status(409).json({
         error: `${member.name} ainda tem ${futuros} ${futuros === 1 ? "horário marcado" : "horários marcados"}. Passe pra outra profissional ou cancele na agenda antes.`,
       });
+      return;
+    }
+  }
+
+  if (parse.data.active === true && !member.active) {
+    const cheio = await teamFull(req.userId!);
+    if (cheio) {
+      res.status(409).json({ error: cheio });
       return;
     }
   }

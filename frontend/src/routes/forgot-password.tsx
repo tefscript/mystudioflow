@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Mail, Loader2, ArrowLeft, CheckCircle } from "lucide-react";
 import { toast } from "sonner";
+import { Marca } from "@/components/Marca";
 import { authApi } from "@/lib/api";
 
 export const Route = createFileRoute("/forgot-password")({
@@ -33,10 +34,7 @@ function ForgotPasswordPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-brand-50 px-4">
       <div className="w-full max-w-sm animate-float-in">
-        <Link to="/" className="mb-10 flex items-center gap-3">
-          <img src="/logo.svg" alt="" className="size-10" />
-          <span className="font-serif text-2xl font-semibold">StudioFlow</span>
-        </Link>
+        <Marca className="mb-10" />
 
         {sent ? (
           <div className="rounded-2xl border border-border bg-card p-8 text-center">
@@ -49,7 +47,7 @@ function ForgotPasswordPage() {
             </p>
             <p className="mt-2 text-xs text-brand-900/70">O link expira em 1 hora.</p>
             <Link
-              to="/"
+              to="/entrar"
               className="mt-6 flex items-center justify-center gap-2 text-sm font-semibold text-brand-700 hover:underline"
             >
               <ArrowLeft className="size-4" /> Voltar ao login
@@ -91,7 +89,7 @@ function ForgotPasswordPage() {
             </form>
 
             <Link
-              to="/"
+              to="/entrar"
               className="mt-6 flex items-center justify-center gap-2 text-sm font-semibold text-brand-700 hover:underline"
             >
               <ArrowLeft className="size-4" /> Voltar ao login

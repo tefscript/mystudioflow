@@ -71,7 +71,7 @@ export function TeamSection() {
     if (m.active && !confirm(`Desativar o acesso de ${m.name}? O histórico continua guardado.`)) return;
     void run(m.id, async () => {
       await teamApi.update(m.id, { active: !m.active });
-      toast.success(m.active ? `${m.name} não entra mais no StudioFlow` : `${m.name} voltou pra equipe`);
+      toast.success(m.active ? `${m.name} não entra mais no MyStudioFlow` : `${m.name} voltou pra equipe`);
     });
   }
 

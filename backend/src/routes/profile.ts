@@ -5,10 +5,10 @@ import jwt from "jsonwebtoken";
 import { Prisma } from "@prisma/client";
 import prisma from "../lib/prisma";
 import { formatUser, withStudio } from "../lib/userView";
-import { requireAuth, AuthRequest } from "../middleware/auth";
+import { requireLogin, AuthRequest } from "../middleware/auth";
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireLogin);
 
 const profileSchema = z.object({
   name: z.string().min(1).optional(),

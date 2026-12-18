@@ -20,6 +20,9 @@ export function clearToken() {
 // HTTP helper
 // ---------------------------------------------------------------------------
 
+// avisa a tela que o acesso do estudio foi pausado
+export const PAUSED_EVENT = "sf:pausado";
+
 async function req<T>(
   method: string,
   path: string,
@@ -49,8 +52,10 @@ async function req<T>(
   // sessao vencida ou derrubada por troca de senha: volta pro login
   if (res.status === 401 && token && path !== "/auth/login") {
     clearToken();
-    globalThis.location.assign("/");
+    globalThis.location.assign("/entrar");
   }
+  // teste ou assinatura venceu
+  if (res.status === 402) globalThis.dispatchEvent(new Event(PAUSED_EVENT));
 
   const data = await res.json();
   if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
@@ -73,6 +78,19 @@ export interface User {
   studio_name: string;
   whatsapp?: string;
   role: Role;
+  // teste ou assinatura do estudio venceu
+  blocked: boolean;
+  // so a dona recebe. null tambem quando o estudio usa sem assinatura
+  subscription: Subscription | null;
+}
+
+export type PlanId = "solo" | "estudio";
+
+export interface Subscription {
+  plan: PlanId;
+  status: "teste" | "aguardando" | "ativa" | "atrasada" | "cancelada";
+  access_until: string;
+  subscribed: boolean;
 }
 
 export type Role = "dona" | "profissional" | "recepcao";
@@ -189,6 +207,9 @@ export const authApi = {
   login: (email: string, password: string) =>
     req<{ token: string; user: User }>("POST", "/auth/login", { email, password }),
 
+  signup: (data: { name: string; studio_name: string; email: string; plan: PlanId; terms: boolean }) =>
+    req<{ message: string }>("POST", "/auth/signup", data),
+
   logout: () => req<{ message: string }>("POST", "/auth/logout"),
 
   me: () => req<User>("GET", "/auth/me"),
@@ -277,6 +298,18 @@ export const teamApi = {
     req<TeamMember>("PUT", `/team/${id}`, data),
 
   invite: (id: string) => req<Invite>("POST", `/team/${id}/invite`),
+};
+
+// ---------------------------------------------------------------------------
+// Subscription API
+// ---------------------------------------------------------------------------
+
+export const subscriptionApi = {
+  checkout: (cpf_cnpj: string) =>
+    req<{ invoice_url: string | null }>("POST", "/subscription/checkout", { cpf_cnpj }),
+  invoice: () => req<{ invoice_url: string | null }>("GET", "/subscription/invoice"),
+  changePlan: (plan: PlanId) => req<{ plan: PlanId }>("PUT", "/subscription/plan", { plan }),
+  cancel: () => req<{ access_until: string }>("DELETE", "/subscription"),
 };
 
 // ---------------------------------------------------------------------------

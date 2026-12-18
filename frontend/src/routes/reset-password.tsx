@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Lock, Loader2, ArrowLeft, CheckCircle, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
+import { Marca } from "@/components/Marca";
 import { authApi } from "@/lib/api";
 
 export const Route = createFileRoute("/reset-password")({
@@ -57,7 +58,7 @@ function ResetPasswordPage() {
     try {
       await authApi.resetPassword(token, password);
       setDone(true);
-      setTimeout(() => navigate({ to: "/" }), 3000);
+      setTimeout(() => navigate({ to: "/entrar" }), 3000);
     } catch (err: any) {
       toast.error(err.message ?? "Link inválido ou expirado");
     } finally {
@@ -68,10 +69,7 @@ function ResetPasswordPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-brand-50 px-4">
       <div className="w-full max-w-sm animate-float-in">
-        <Link to="/" className="mb-10 flex items-center gap-3">
-          <img src="/logo.svg" alt="" className="size-10" />
-          <span className="font-serif text-2xl font-semibold">StudioFlow</span>
-        </Link>
+        <Marca className="mb-10" />
 
         {done ? (
           <div className="rounded-2xl border border-border bg-card p-8 text-center">
@@ -87,7 +85,7 @@ function ResetPasswordPage() {
           <>
             <h1 className="font-serif text-3xl font-semibold">{convite ? "Crie sua senha" : "Nova senha"}</h1>
             <p className="mt-2 text-brand-900/70">{convite
-                ? "É com ela e o seu e-mail que você vai entrar no StudioFlow."
+                ? "É com ela e o seu e-mail que você vai entrar no MyStudioFlow."
                 : "Escolha uma nova senha para sua conta."}</p>
 
             <form onSubmit={onSubmit} className="mt-8 space-y-5">
@@ -136,7 +134,7 @@ function ResetPasswordPage() {
             </form>
 
             <Link
-              to="/"
+              to="/entrar"
               className="mt-6 flex items-center justify-center gap-2 text-sm font-semibold text-brand-700 hover:underline"
             >
               <ArrowLeft className="size-4" /> Voltar ao login

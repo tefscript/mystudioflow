@@ -31,9 +31,28 @@ model User {
   clients      Client[]
   services     Service[]
   settings     Settings?
+  subscription Subscription?
 
   @@index([ownerId])
   @@map("users")
+}
+
+// sem linha aqui = estudio de cortesia, sem prazo nem limite
+model Subscription {
+  id                  String   @id @default(uuid())
+  userId              String   @unique @map("user_id")
+  plan                String
+  status              String   @default("teste")
+  accessUntil         DateTime @map("access_until")
+  termsAcceptedAt     DateTime @map("terms_accepted_at")
+  asaasCustomerId     String?  @map("asaas_customer_id")
+  asaasSubscriptionId String?  @unique @map("asaas_subscription_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
 }
 
 model Client {
