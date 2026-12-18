@@ -220,8 +220,8 @@ export const statusLabels: Record<AppointmentStatus, string> = {
 };
 
 export const statusStyles: Record<AppointmentStatus, string> = {
-  confirmado: "bg-emerald-500 text-white",
-  aguardando: "bg-sky-500 text-white",
-  concluido: "bg-brand-500 text-white",
-  cancelado: "bg-rose-400 text-white",
+  confirmado: "st-confirmado",
+  aguardando: "st-aguardando",
+  concluido: "st-concluido",
+  cancelado: "st-cancelado",
 };

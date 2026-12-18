@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { PageHeader, PrimaryButton } from "@/components/AppShell";
 import { servicesApi } from "@/lib/api";
 import type { Service } from "@/lib/api";
-import { Clock, DollarSign, Pencil, Trash2, X, Loader2, Sparkles } from "lucide-react";
+import { Pencil, Trash2, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/servicos")({
@@ -47,71 +47,65 @@ function ServicosPage() {
       />
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-brand-900/40">
+        <div className="flex items-center justify-center py-16 text-brand-900/70">
           <Loader2 className="size-6 animate-spin" />
         </div>
       ) : list.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-border bg-card p-12 text-center">
           <p className="font-serif text-lg">Nenhum serviço cadastrado</p>
-          <p className="mt-1 text-sm text-brand-900/50">
+          <p className="mt-1 text-sm text-brand-900/70">
             Crie seu primeiro serviço clicando no botão acima.
           </p>
         </div>
       ) : (
-        <div className="space-y-8">
+        <div className="gap-x-14 lg:columns-2">
           {Object.entries(groups).map(([cat, items]) => (
-            <section key={cat}>
-              <h2 className="mb-4 flex items-center gap-2 font-serif text-lg font-semibold">
-                <Sparkles className="size-4 text-brand-500" /> {cat}
+            <section key={cat} className="mb-10 break-inside-avoid">
+              <h2 className="mb-2 border-b-2 border-brand-900 pb-2 font-serif text-2xl font-semibold">
+                {cat}
               </h2>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {items.map((s, i) => (
-                  <div
-                    key={s.id}
-                    className="group animate-float-in rounded-2xl border border-border bg-card p-5 shadow-sm transition-all hover:border-brand-300 hover:shadow-md"
-                    style={{ animationDelay: `${i * 50}ms` }}
-                  >
-                    <div className="mb-4 flex items-start justify-between">
-                      <h3 className="font-serif text-lg font-semibold">{s.name}</h3>
-                      <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                        <button
-                          onClick={() => {
-                            setEditing(s);
-                            setOpen(true);
-                          }}
-                          className="rounded-lg p-1.5 text-brand-600 hover:bg-brand-100"
-                        >
-                          <Pencil className="size-3.5" />
-                        </button>
-                        <button
-                          onClick={async () => {
-                            if (!confirm(`Remover "${s.name}"?`)) return;
-                            try {
-                              await servicesApi.delete(s.id);
-                              setList((prev) => prev.filter((x) => x.id !== s.id));
-                              toast.success("Serviço removido");
-                            } catch (err) {
-                              toast.error(err instanceof Error ? err.message : "Erro ao remover");
-                            }
-                          }}
-                          className="rounded-lg p-1.5 text-destructive hover:bg-rose-50"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </button>
+              <ul>
+                {items.map((s) => (
+                  <li key={s.id} className="flex items-center gap-2 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline gap-2">
+                        <h3 className="font-sans text-base font-medium">{s.name}</h3>
+                        <span className="min-w-4 flex-1 -translate-y-1 border-b-2 border-dotted border-brand-300" />
+                        <span className="shrink-0 font-serif text-lg font-semibold tabular-nums">
+                          R$ {s.price.toLocaleString("pt-BR")}
+                        </span>
                       </div>
+                      <p className="text-sm text-brand-900/70">{s.duration} min</p>
                     </div>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5 text-sm text-brand-900/60">
-                        <Clock className="size-3.5" /> {s.duration} min
-                      </div>
-                      <div className="flex items-center gap-0.5 font-serif text-xl font-semibold text-brand-600">
-                        <DollarSign className="size-4" />
-                        {s.price.toLocaleString("pt-BR")}
-                      </div>
-                    </div>
-                  </div>
+                    <button
+                      aria-label={`Editar ${s.name}`}
+                      onClick={() => {
+                        setEditing(s);
+                        setOpen(true);
+                      }}
+                      className="rounded-lg p-2 text-brand-700 hover:bg-brand-100"
+                    >
+                      <Pencil className="size-4" />
+                    </button>
+                    <button
+                      aria-label={`Remover ${s.name}`}
+                      onClick={async () => {
+                        if (!confirm(`Remover "${s.name}"?`)) return;
+                        try {
+                          await servicesApi.delete(s.id);
+                          setList((prev) => prev.filter((x) => x.id !== s.id));
+                          toast.success("Serviço removido");
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : "Erro ao remover");
+                        }
+                      }}
+                      className="-ml-2 rounded-lg p-2 text-brand-900/60 hover:bg-brand-100 hover:text-destructive"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </section>
           ))}
         </div>
@@ -185,7 +179,7 @@ function ServiceModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-brand-900/40 backdrop-blur-sm md:items-center md:p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-capa/60 md:items-center md:p-4">
       <div className="w-full max-w-md animate-float-in rounded-t-3xl bg-card p-6 shadow-2xl md:rounded-3xl md:p-8">
         <div className="mb-6 flex items-start justify-between">
           <h2 className="font-serif text-2xl font-semibold">
@@ -258,7 +252,7 @@ function ServiceModal({
             <button
               type="submit"
               disabled={loading}
-              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-600 text-sm font-semibold text-white shadow-lg shadow-brand-600/20 hover:bg-brand-500 disabled:opacity-70"
+              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-action text-sm font-semibold text-white hover:bg-action-hover disabled:opacity-70"
             >
               {loading && <Loader2 className="size-4 animate-spin" />}
               {loading ? "Salvando..." : "Salvar"}
@@ -273,7 +267,7 @@ function ServiceModal({
 function Field({ label, children }: Readonly<{ label: string; children: React.ReactNode }>) {
   return (
     <div>
-      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-brand-900/60">
+      <label className="mb-1.5 block text-sm font-medium text-brand-900/70">
         {label}
       </label>
       {children}

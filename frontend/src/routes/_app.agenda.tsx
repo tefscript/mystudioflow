@@ -154,7 +154,7 @@ function AgendaPage() {
       />
 
       {/* Controls */}
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border bg-card p-4 shadow-sm">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex gap-1 rounded-xl bg-brand-100 p-1 w-fit">
           {(["day", "week", "month"] as ViewMode[]).map((v) => (
             <button
@@ -163,8 +163,8 @@ function AgendaPage() {
               className={cn(
                 "rounded-lg px-4 py-1.5 text-sm font-semibold transition-all",
                 view === v
-                  ? "bg-white shadow text-[#4a3733]"
-                  : "text-brand-900/50 hover:text-brand-700",
+                  ? "bg-card text-foreground"
+                  : "text-brand-900/70 hover:text-brand-700",
               )}
             >
               {v === "day" ? "Dia" : v === "week" ? "Semana" : "Mês"}
@@ -172,14 +172,14 @@ function AgendaPage() {
           ))}
         </div>
 
-        <div className="flex items-center gap-3">
-          <button onClick={() => navigate(-1)} className="rounded-xl p-2 hover:bg-brand-100">
+        <div className="flex items-center gap-1 sm:gap-3">
+          <button aria-label="Anterior" onClick={() => navigate(-1)} className="rounded-xl p-2 hover:bg-brand-100">
             <ChevronLeft className="size-4" />
           </button>
-          <p className="min-w-52 text-center font-serif text-base font-semibold capitalize">
+          <p className="flex-1 text-center sm:min-w-52 font-serif text-lg font-semibold first-letter:uppercase">
             {navLabel}
           </p>
-          <button onClick={() => navigate(1)} className="rounded-xl p-2 hover:bg-brand-100">
+          <button aria-label="Próximo" onClick={() => navigate(1)} className="rounded-xl p-2 hover:bg-brand-100">
             <ChevronRight className="size-4" />
           </button>
           <button
@@ -318,13 +318,13 @@ function DayView({
   );
 
   return (
-    <div className="rounded-3xl border border-border bg-card shadow-sm overflow-hidden">
+    <div className="rounded-3xl border border-border bg-card overflow-hidden">
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-brand-900/40">
+        <div className="flex items-center justify-center py-20 text-brand-900/70">
           <Loader2 className="size-6 animate-spin" />
         </div>
       ) : (
-        <div ref={scrollRef} className="overflow-y-auto" style={{ maxHeight: "70vh" }}>
+        <div ref={scrollRef} className="overflow-y-auto" style={{ maxHeight: "max(420px, calc(100dvh - 18.5rem))" }}>
           <TimeGrid
             appointments={items}
             onNewAt={onNewAt}
@@ -333,6 +333,7 @@ function DayView({
               setItems((prev) => prev.map((a) => (a.id === updated.id ? updated : a)))
             }
             onDrop={handleDrop}
+            agora={isToday(date) ? new Date().toTimeString().slice(0, 5) : undefined}
           />
         </div>
       )}
@@ -414,15 +415,15 @@ function WeekView({
   );
 
   return (
-    <div className="rounded-3xl border border-border bg-card shadow-sm overflow-hidden overflow-x-auto">
+    <div className="rounded-3xl border border-border bg-card overflow-hidden overflow-x-auto">
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-brand-900/40">
+        <div className="flex items-center justify-center py-20 text-brand-900/70">
           <Loader2 className="size-6 animate-spin" />
         </div>
       ) : (
         <div className="min-w-[700px]">
           {/* Grid + header dentro do mesmo scroll container para alinhar colunas */}
-          <div ref={scrollRef} className="overflow-y-auto" style={{ maxHeight: "70vh" }}>
+          <div ref={scrollRef} className="overflow-y-auto" style={{ maxHeight: "max(420px, calc(100dvh - 18.5rem))" }}>
             {/* Header sticky */}
             <div className="sticky top-0 z-20 flex border-b border-border bg-card">
               <div className="w-14 shrink-0" />
@@ -432,10 +433,10 @@ function WeekView({
                   onClick={() => onDayClick(d)}
                   className={cn(
                     "flex-1 py-3 text-center text-xs font-semibold border-l border-border hover:bg-brand-50 transition-colors",
-                    isToday(d) ? "text-brand-600 bg-brand-50" : "text-brand-900/60",
+                    isToday(d) ? "text-brand-700 bg-brand-50" : "text-brand-900/70",
                   )}
                 >
-                  <span className="block uppercase tracking-wider">{WEEK_LABELS[i]}</span>
+                  <span className="block">{WEEK_LABELS[i]}</span>
                   <span
                     className={cn(
                       "mt-1 inline-flex size-6 items-center justify-center rounded-full font-serif text-sm",
@@ -457,7 +458,7 @@ function WeekView({
                     style={{ position: "absolute", top: 16 + i * HOUR_H, right: 8, left: 0 }}
                     className="flex justify-end"
                   >
-                    <span className="text-[10px] font-semibold text-brand-900/40 leading-none">
+                    <span className="text-xs font-medium text-brand-900/70 leading-none">
                       {String(h).padStart(2, "0")}:00
                     </span>
                   </div>
@@ -546,14 +547,18 @@ function WeekDayColumn({
             right: 2,
             height: aptHeight(apt.duration),
           }}
-          className="overflow-hidden rounded-lg bg-brand-100 border border-brand-300 px-1.5 py-1 cursor-grab active:cursor-grabbing hover:bg-brand-200 transition-colors"
+          className={cn(
+            "overflow-hidden rounded-md px-1.5 py-1 cursor-grab active:cursor-grabbing hover:brightness-95",
+            statusStyles[apt.status],
+            apt.status === "cancelado" && "line-through",
+          )}
           onClick={() => onDetail(apt)}
           title={`${apt.client_name} — ${apt.service_name}`}
         >
-          <p className="truncate text-[10px] font-bold text-brand-700">
+          <p className="truncate text-[11px] font-semibold">
             {apt.time} {apt.client_name}
           </p>
-          <p className="truncate text-[9px] text-brand-600/70">{apt.service_name}</p>
+          <p className="truncate text-[11px] opacity-80">{apt.service_name}</p>
         </div>
       ))}
     </div>
@@ -594,20 +599,13 @@ function MonthView({
       .finally(() => setLoading(false));
   }, [baseDate.getFullYear(), baseDate.getMonth(), refreshKey]);
 
-  const statusChip: Record<string, string> = {
-    confirmado: "bg-emerald-500 text-white",
-    aguardando: "bg-sky-500 text-white",
-    concluido: "bg-brand-500 text-white",
-    cancelado: "bg-rose-400 text-white",
-  };
-
   return (
-    <div className="rounded-3xl border border-border bg-card shadow-sm overflow-hidden">
+    <div className="rounded-3xl border border-border bg-card overflow-hidden">
       <div className="grid grid-cols-7 border-b border-border">
         {WEEK_LABELS.map((l) => (
           <div
             key={l}
-            className="py-3 text-center text-xs font-semibold uppercase tracking-wider text-brand-900/40"
+            className="py-3 text-center text-sm font-medium text-brand-900/70"
           >
             {l}
           </div>
@@ -647,15 +645,15 @@ function MonthView({
                         <span
                           key={apt.id}
                           className={cn(
-                            "inline-block truncate max-w-full rounded px-1 py-0.5 text-[9px] font-semibold",
-                            statusChip[apt.status] ?? "bg-brand-500 text-white",
+                            "inline-block truncate max-w-full rounded px-1 py-0.5 text-[11px] font-medium",
+                            statusStyles[apt.status],
                           )}
                         >
                           {apt.time} {apt.client_name.split(" ")[0]}
                         </span>
                       ))}
                       {dayApts.length > 3 && (
-                        <span className="text-[9px] text-brand-900/40 font-semibold">
+                        <span className="text-[11px] text-brand-900/70 font-semibold">
                           +{dayApts.length - 3}
                         </span>
                       )}
@@ -678,12 +676,14 @@ function TimeGrid({
   onDetail,
   onUpdate,
   onDrop,
+  agora,
 }: Readonly<{
   appointments: Appointment[];
   onNewAt: (time?: string) => void;
   onDetail: (apt: Appointment) => void;
   onUpdate: (apt: Appointment) => void;
   onDrop: (aptId: string, newTime: string) => void;
+  agora?: string;
 }>) {
   const gridRef = useRef<HTMLDivElement>(null);
 
@@ -712,7 +712,7 @@ function TimeGrid({
             style={{ position: "absolute", top: 16 + i * HOUR_H, right: 0, left: 0 }}
             className="flex justify-end pr-3"
           >
-            <span className="text-xs font-semibold text-brand-900/40 leading-none">
+            <span className="text-xs font-semibold text-brand-900/70 leading-none">
               {String(h).padStart(2, "0")}:00
             </span>
           </div>
@@ -746,13 +746,22 @@ function TimeGrid({
               className="border-t border-border/60 group cursor-pointer hover:bg-brand-50 transition-colors"
               onClick={() => onNewAt(hStr)}
             >
-              <span className="invisible absolute left-4 top-1/2 -translate-y-1/2 text-xs text-brand-600 group-hover:visible">
+              <span className="invisible absolute left-4 top-1/2 -translate-y-1/2 text-xs text-brand-700 group-hover:visible">
                 + {hStr}
               </span>
             </div>
           );
         })}
 
+        {agora && (
+          <div
+            className="pointer-events-none absolute inset-x-0 z-20 flex items-center"
+            style={{ top: aptTop(agora) }}
+          >
+            <span className="-ml-1 size-2 rounded-full bg-destructive" />
+            <span className="h-0.5 flex-1 bg-destructive/70" />
+          </div>
+        )}
         {appointments.map((apt) => (
           <AptBlock key={apt.id} apt={apt} onDetail={onDetail} onUpdate={onUpdate} />
         ))}
@@ -786,33 +795,31 @@ function AptBlock({
         e.stopPropagation();
       }}
       style={{ position: "absolute", top, left: 8, right: 8, height }}
-      className="overflow-hidden rounded-2xl border border-brand-200 bg-brand-50 shadow-sm hover:shadow-md hover:border-brand-400 transition-all z-10 cursor-grab active:cursor-grabbing"
+      className={cn(
+        "overflow-hidden rounded-lg hover:brightness-[0.97] z-10 cursor-grab active:cursor-grabbing",
+        statusStyles[apt.status],
+      )}
       onClick={() => onDetail(apt)}
     >
       <div className="flex h-full items-start justify-between gap-2 px-4 py-2">
         <div className="flex min-w-0 items-center gap-3">
-          <div
-            className={cn(
-              "shrink-0 flex items-center justify-center rounded-full bg-brand-200 font-serif font-semibold text-brand-700",
-              compact ? "size-7 text-xs" : "size-10 text-sm",
-            )}
-          >
-            {apt.clientInitials}
-          </div>
+          <span className={cn("shrink-0 font-serif font-semibold", compact ? "text-sm" : "text-lg")}>
+            {apt.time}
+          </span>
           <div className="min-w-0">
-            <p className={cn("font-semibold truncate", compact ? "text-xs" : "text-sm")}>
+            <p className={cn("font-semibold truncate", apt.status === "cancelado" && "line-through", compact ? "text-xs" : "text-sm")}>
               {apt.client_name}
             </p>
             {!compact && (
-              <p className="truncate text-xs text-brand-900/50">
-                {apt.service_name} • {apt.duration} min
+              <p className="truncate text-sm opacity-85">
+                {apt.service_name}, {apt.duration} min
               </p>
             )}
           </div>
         </div>
         <div
           className={cn(
-            "flex shrink-0 items-center gap-2",
+            "hidden shrink-0 items-center gap-2 sm:flex",
             compact ? "flex-row" : "flex-col items-end",
           )}
         >
@@ -832,7 +839,7 @@ function AptBlock({
                 toast.error("Erro ao atualizar status");
               }
             }}
-            className={`rounded-full border-0 px-2 py-0.5 text-[9px] font-bold uppercase cursor-pointer ${statusStyles[apt.status]}`}
+            className={"rounded-md border-0 bg-card/70 px-2 py-1 text-xs font-medium text-foreground cursor-pointer"}
           >
             {(["confirmado", "aguardando", "concluido", "cancelado"] as const).map((s) => (
               <option key={s} value={s}>
@@ -888,7 +895,7 @@ function AptDetailModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-brand-900/40 p-0 backdrop-blur-sm md:items-center md:p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-capa/60 p-0 md:items-center md:p-4">
       <div className="w-full max-w-md animate-float-in rounded-t-3xl bg-card p-6 shadow-2xl md:rounded-3xl md:p-8">
         {/* Header */}
         <div className="mb-5 flex items-start justify-between">
@@ -899,7 +906,7 @@ function AptDetailModal({
             <div>
               <h2 className="font-serif text-xl font-semibold">{apt.client_name}</h2>
               {apt.client_phone && (
-                <p className="flex items-center gap-1 text-sm text-brand-900/50">
+                <p className="flex items-center gap-1 text-sm text-brand-900/70">
                   <Phone className="size-3" /> {apt.client_phone}
                 </p>
               )}
@@ -913,27 +920,27 @@ function AptDetailModal({
         {/* Info */}
         <div className="space-y-3 rounded-2xl bg-brand-50 p-4">
           <div className="flex items-center gap-3 text-sm">
-            <Calendar className="size-4 text-brand-400 shrink-0" />
+            <Calendar className="size-4 text-brand-700 shrink-0" />
             <span className="text-brand-900/70">{formatDate(apt.date)}</span>
           </div>
           <div className="flex items-center gap-3 text-sm">
-            <Clock className="size-4 text-brand-400 shrink-0" />
+            <Clock className="size-4 text-brand-700 shrink-0" />
             <span className="text-brand-900/70">
               {apt.time} • {apt.duration} min
             </span>
           </div>
           <div className="flex items-center gap-3 text-sm">
-            <User className="size-4 text-brand-400 shrink-0" />
+            <User className="size-4 text-brand-700 shrink-0" />
             <span className="text-brand-900/70">{apt.service_name}</span>
           </div>
           {apt.notes && (
-            <p className="border-t border-border pt-3 text-xs text-brand-900/50">{apt.notes}</p>
+            <p className="border-t border-border pt-3 text-xs text-brand-900/70">{apt.notes}</p>
           )}
           {apt.wa_status && (
             <p
               className={cn(
                 "border-t border-border pt-3 text-xs",
-                apt.wa_status === "enviado" ? "text-brand-900/50" : "font-semibold text-amber-700",
+                apt.wa_status === "enviado" ? "text-brand-900/70" : "font-semibold text-amber-700",
               )}
             >
               {waStatusText[apt.wa_status]}
@@ -943,7 +950,7 @@ function AptDetailModal({
 
         {/* Status */}
         <div className="mt-4">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-brand-900/50">
+          <p className="mb-2 text-sm font-medium text-brand-900/70">
             Status
           </p>
           <div className="grid grid-cols-2 gap-2">
@@ -960,10 +967,10 @@ function AptDetailModal({
                   }
                 }}
                 className={cn(
-                  "rounded-xl py-2.5 text-xs font-bold uppercase transition-all",
+                  "rounded-xl py-2.5 text-sm font-medium transition-colors",
                   apt.status === s
-                    ? statusStyles[s] + " ring-2 ring-offset-1 ring-brand-400"
-                    : "bg-brand-50 text-brand-900/40 hover:bg-brand-100",
+                    ? statusStyles[s] + " outline-2 outline-brand-600"
+                    : "bg-brand-50 text-brand-900/70 hover:bg-brand-100",
                 )}
               >
                 {statusLabels[s]}
@@ -997,7 +1004,7 @@ function AptDetailModal({
         {confirming && !deleting && (
           <button
             onClick={() => setConfirming(false)}
-            className="mt-2 w-full text-center text-xs text-brand-900/40 hover:text-brand-900/70"
+            className="mt-2 w-full text-center text-xs text-brand-900/70 hover:text-brand-900/70"
           >
             cancelar
           </button>
@@ -1100,14 +1107,14 @@ function AppointmentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-brand-900/40 p-0 backdrop-blur-sm md:items-center md:p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-capa/60 p-0 md:items-center md:p-4">
       <div className="w-full max-w-lg animate-float-in rounded-t-3xl bg-card p-6 shadow-2xl md:rounded-3xl md:p-8 max-h-[90vh] overflow-y-auto">
         <div className="mb-6 flex items-start justify-between">
           <div>
             <h2 className="font-serif text-2xl font-semibold">
               {isEdit ? "Editar agendamento" : "Novo agendamento"}
             </h2>
-            <p className="mt-1 text-sm text-brand-900/50">Preencha os dados abaixo.</p>
+            <p className="mt-1 text-sm text-brand-900/70">Preencha os dados abaixo.</p>
           </div>
           <button onClick={onClose} className="rounded-xl p-2 hover:bg-brand-100">
             <X className="size-4" />
@@ -1132,7 +1139,7 @@ function AppointmentModal({
           <Field label="Procedimentos" error={errors.service}>
             <div className="rounded-xl border border-border bg-card divide-y divide-border max-h-48 overflow-y-auto">
               {services.length === 0 ? (
-                <p className="p-3 text-sm text-brand-900/40">Nenhum serviço cadastrado</p>
+                <p className="p-3 text-sm text-brand-900/70">Nenhum serviço cadastrado</p>
               ) : (
                 services.map((s) => {
                   const checked = selectedServiceIds.includes(s.id);
@@ -1154,7 +1161,7 @@ function AppointmentModal({
                       />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium truncate">{s.name}</p>
-                        <p className="text-xs text-brand-900/50">
+                        <p className="text-xs text-brand-900/70">
                           {s.duration} min
                           {showValues &&
                             ` • R$ ${Number(s.price).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`}
@@ -1219,7 +1226,7 @@ function AppointmentModal({
             <button
               type="submit"
               disabled={loading}
-              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-600 text-sm font-semibold text-white shadow-lg shadow-brand-600/20 hover:bg-brand-500 disabled:opacity-70"
+              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-action text-sm font-semibold text-white hover:bg-action-hover disabled:opacity-70"
             >
               {loading && <Loader2 className="size-4 animate-spin" />}
               {loading ? "Salvando..." : isEdit ? "Salvar alterações" : "Salvar"}
@@ -1239,7 +1246,7 @@ function Field({
 }: Readonly<{ label: string; error?: string; children: React.ReactNode }>) {
   return (
     <div>
-      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-brand-900/60">
+      <label className="mb-1.5 block text-sm font-medium text-brand-900/70">
         {label}
       </label>
       {children}

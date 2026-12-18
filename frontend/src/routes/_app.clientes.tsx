@@ -5,6 +5,7 @@ import { clientsApi } from "@/lib/api";
 import type { Client, ClientHistoryItem, AppointmentStatus } from "@/lib/api";
 import { Search, Phone, Mail, X, Loader2, MessageCircle, Pencil } from "lucide-react";
 import { toast } from "sonner";
+import { statusStyles } from "@/lib/mock-data";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
 
 export const Route = createFileRoute("/_app/clientes")({
@@ -63,7 +64,7 @@ function ClientesPage() {
 
       <div className="mb-6">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-brand-900/40" />
+          <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-brand-900/70" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -74,39 +75,38 @@ function ClientesPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-brand-900/40">
+        <div className="flex items-center justify-center py-16 text-brand-900/70">
           <Loader2 className="size-6 animate-spin" />
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-border bg-card p-12 text-center">
           <p className="font-serif text-lg">Nenhuma cliente encontrada</p>
-          <p className="mt-1 text-sm text-brand-900/50">Tente outro termo de busca.</p>
+          <p className="mt-1 text-sm text-brand-900/70">Tente outro termo de busca.</p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+        <div className="overflow-hidden rounded-3xl border border-border bg-card">
           <table className="w-full">
             <thead>
-              <tr className="border-b border-border bg-brand-50/50 text-left text-xs font-semibold uppercase tracking-wider text-brand-900/60">
-                <th className="px-6 py-4">Cliente</th>
-                <th className="hidden px-6 py-4 md:table-cell">Telefone</th>
-                <th className="hidden px-6 py-4 lg:table-cell">Observações</th>
-                <th className="px-6 py-4 text-center">Visitas</th>
-                <th className="px-6 py-4" />
+              <tr className="border-b border-border bg-brand-50/50 text-left text-sm font-medium text-brand-900/70">
+                <th className="px-3 py-4 sm:px-6">Cliente</th>
+                <th className="hidden px-3 py-4 sm:px-6 md:table-cell">Telefone</th>
+                <th className="hidden px-3 py-4 sm:px-6 lg:table-cell">Observações</th>
+                <th className="px-3 py-4 sm:px-6 text-center">Visitas</th>
+                <th className="px-3 py-4 sm:px-6" />
               </tr>
             </thead>
             <tbody>
-              {filtered.map((c, i) => (
+              {filtered.map((c) => (
                 <tr
                   key={c.id}
-                  className="group border-b border-border/60 transition-colors last:border-b-0 hover:bg-brand-50/40 animate-float-in"
-                  style={{ animationDelay: `${i * 30}ms` }}
+                  className="group border-b border-border/60 transition-colors last:border-b-0 hover:bg-brand-50/40"
                 >
-                  <td className="px-6 py-4">
+                  <td className="px-3 py-4 sm:px-6">
                     <button
                       onClick={() => setSelected(c)}
                       className="flex items-center gap-3 text-left"
                     >
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-100 font-serif text-sm font-semibold text-brand-600">
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-100 font-serif text-sm font-semibold text-brand-700">
                         {c.name
                           .split(" ")
                           .map((n) => n[0])
@@ -115,27 +115,28 @@ function ClientesPage() {
                       </div>
                       <div>
                         <p className="font-semibold">{c.name}</p>
-                        {c.email && <p className="text-xs text-brand-900/50">{c.email}</p>}
+                        {c.email && <p className="text-xs text-brand-900/70">{c.email}</p>}
                       </div>
                     </button>
                   </td>
-                  <td className="hidden px-6 py-4 text-sm text-brand-900/70 md:table-cell">
+                  <td className="hidden px-3 py-4 sm:px-6 text-sm text-brand-900/70 md:table-cell">
                     {c.phone}
                   </td>
-                  <td className="hidden max-w-xs px-6 py-4 lg:table-cell">
-                    <p className="truncate text-sm text-brand-900/60">{c.notes || "—"}</p>
+                  <td className="hidden max-w-xs px-3 py-4 sm:px-6 lg:table-cell">
+                    <p className="truncate text-sm text-brand-900/70">{c.notes || "—"}</p>
                   </td>
-                  <td className="px-6 py-4 text-center">
-                    <span className="rounded-full bg-brand-100 px-3 py-1 text-xs font-bold text-brand-600">
+                  <td className="px-3 py-4 sm:px-6 text-center">
+                    <span className="font-serif text-lg font-semibold tabular-nums">
                       {c.visits}
                     </span>
                   </td>
-                  <td className="px-6 py-4 text-right">
+                  <td className="px-3 py-4 sm:px-6 text-right">
                     <a
+                      aria-label={`WhatsApp de ${c.name}`}
                       href={buildWhatsAppLink(c.phone, `Oi, ${c.name.split(" ")[0]}! 💕`)}
                       target="_blank"
                       rel="noreferrer"
-                      className="rounded-lg p-2 text-brand-600 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-brand-100 inline-flex"
+                      className="rounded-lg p-2 text-brand-700 hover:bg-brand-100 inline-flex"
                     >
                       <MessageCircle className="size-4" />
                     </a>
@@ -225,7 +226,7 @@ function ClientModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-brand-900/40 backdrop-blur-sm md:items-center md:p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-capa/60 md:items-center md:p-4">
       <div className="w-full max-w-md animate-float-in rounded-t-3xl bg-card p-6 shadow-2xl md:rounded-3xl md:p-8">
         <div className="mb-6 flex items-start justify-between">
           <h2 className="font-serif text-2xl font-semibold">
@@ -253,7 +254,7 @@ function ClientModal({
           <div>
             <label
               htmlFor="notes"
-              className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-brand-900/60"
+              className="mb-1.5 block text-sm font-medium text-brand-900/70"
             >
               Observações
             </label>
@@ -277,7 +278,7 @@ function ClientModal({
             <button
               type="submit"
               disabled={loading}
-              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-600 text-sm font-semibold text-white shadow-lg shadow-brand-600/20 hover:bg-brand-500 disabled:opacity-70"
+              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-action text-sm font-semibold text-white hover:bg-action-hover disabled:opacity-70"
             >
               {loading && <Loader2 className="size-4 animate-spin" />}
               {loading ? "Salvando..." : "Salvar"}
@@ -326,11 +327,11 @@ function ClientDetail({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-brand-900/40 backdrop-blur-sm md:items-center md:p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-capa/60 md:items-center md:p-4">
       <div className="w-full max-w-md animate-float-in rounded-t-3xl bg-card p-8 shadow-2xl md:rounded-3xl">
         <div className="mb-6 flex items-start justify-between">
           <div className="flex items-center gap-4">
-            <div className="flex size-14 items-center justify-center rounded-full bg-brand-100 font-serif text-xl font-semibold text-brand-600">
+            <div className="flex size-14 items-center justify-center rounded-full bg-brand-100 font-serif text-xl font-semibold text-brand-700">
               {client.name
                 .split(" ")
                 .map((n) => n[0])
@@ -339,7 +340,7 @@ function ClientDetail({
             </div>
             <div>
               <h2 className="font-serif text-xl font-semibold">{client.name}</h2>
-              <p className="text-sm text-brand-900/50">{client.visits} visitas</p>
+              <p className="text-sm text-brand-900/70">{client.visits} visitas</p>
             </div>
           </div>
           <button onClick={onClose} className="rounded-xl p-2 hover:bg-brand-100">
@@ -349,18 +350,18 @@ function ClientDetail({
 
         <div className="space-y-3">
           <div className="flex items-center gap-3 rounded-xl bg-brand-50 p-4">
-            <Phone className="size-4 text-brand-600" />
+            <Phone className="size-4 text-brand-700" />
             <span className="text-sm">{client.phone}</span>
           </div>
           {client.email && (
             <div className="flex items-center gap-3 rounded-xl bg-brand-50 p-4">
-              <Mail className="size-4 text-brand-600" />
+              <Mail className="size-4 text-brand-700" />
               <span className="text-sm">{client.email}</span>
             </div>
           )}
           {client.notes && (
             <div className="rounded-xl bg-brand-50 p-4">
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-brand-900/60">
+              <p className="mb-1 text-sm font-medium text-brand-900/70">
                 Observações
               </p>
               <p className="text-sm leading-relaxed">{client.notes}</p>
@@ -369,15 +370,15 @@ function ClientDetail({
         </div>
 
         <div className="mt-6">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-brand-900/60">
+          <p className="mb-2 text-sm font-medium text-brand-900/70">
             Histórico de atendimentos
           </p>
           {history === null ? (
-            <div className="flex justify-center py-4 text-brand-900/40">
+            <div className="flex justify-center py-4 text-brand-900/70">
               <Loader2 className="size-5 animate-spin" />
             </div>
           ) : history.length === 0 ? (
-            <p className="rounded-xl bg-brand-50 p-4 text-sm text-brand-900/50">
+            <p className="rounded-xl bg-brand-50 p-4 text-sm text-brand-900/70">
               Nenhum atendimento ainda.
             </p>
           ) : (
@@ -391,12 +392,12 @@ function ClientDetail({
                     <p className="truncate text-sm font-semibold">
                       {h.service_name || "Atendimento"}
                     </p>
-                    <p className="text-xs text-brand-900/50">
+                    <p className="text-xs text-brand-900/70">
                       {formatDate(h.date)} às {h.time} · R$ {h.total.toFixed(2).replace(".", ",")}
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${STATUS_STYLE[h.status] ?? ""}`}
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${statusStyles[h.status] ?? ""}`}
                   >
                     {STATUS_LABEL[h.status] ?? h.status}
                   </span>
@@ -411,7 +412,7 @@ function ClientDetail({
             href={buildWhatsAppLink(client.phone, `Oi, ${client.name.split(" ")[0]}! 💕`)}
             target="_blank"
             rel="noreferrer"
-            className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-semibold text-white shadow-lg shadow-emerald-600/20 hover:bg-emerald-500"
+            className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#4c6b50] text-sm font-semibold text-white hover:bg-[#3d5841]"
           >
             <MessageCircle className="size-4" /> Enviar WhatsApp
           </a>
@@ -441,12 +442,6 @@ const STATUS_LABEL: Record<AppointmentStatus, string> = {
   cancelado: "Cancelado",
 };
 
-const STATUS_STYLE: Record<AppointmentStatus, string> = {
-  aguardando: "bg-amber-100 text-amber-700",
-  confirmado: "bg-emerald-100 text-emerald-700",
-  concluido: "bg-brand-100 text-brand-600",
-  cancelado: "bg-rose-100 text-rose-600",
-};
 
 function formatDate(iso: string) {
   const [y, m, d] = iso.split("-");
@@ -468,7 +463,7 @@ function Input({
 }>) {
   return (
     <div>
-      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-brand-900/60">
+      <label className="mb-1.5 block text-sm font-medium text-brand-900/70">
         {label}
       </label>
       <input

@@ -22,17 +22,17 @@ function ResetPasswordPage() {
   if (!token) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-brand-50 px-4">
-        <div className="w-full max-w-sm rounded-2xl border border-border bg-white p-8 text-center shadow-sm">
+        <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-8 text-center">
           <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-full bg-rose-100">
             <AlertCircle className="size-7 text-rose-600" />
           </div>
           <h2 className="font-serif text-xl font-semibold">Link inválido</h2>
-          <p className="mt-2 text-sm text-brand-900/60">
+          <p className="mt-2 text-sm text-brand-900/70">
             Este link de redefinição é inválido ou expirou.
           </p>
           <Link
             to="/forgot-password"
-            className="mt-6 flex items-center justify-center gap-2 text-sm font-semibold text-brand-600 hover:underline"
+            className="mt-6 flex items-center justify-center gap-2 text-sm font-semibold text-brand-700 hover:underline"
           >
             Solicitar novo link
           </Link>
@@ -67,58 +67,56 @@ function ResetPasswordPage() {
     <div className="flex min-h-screen items-center justify-center bg-brand-50 px-4">
       <div className="w-full max-w-sm animate-float-in">
         <Link to="/" className="mb-10 flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-brand-500 font-serif text-2xl italic text-white shadow-lg shadow-brand-500/30">
-            S
-          </div>
+          <img src="/logo.svg" alt="" className="size-10" />
           <span className="font-serif text-2xl font-semibold">StudioFlow</span>
         </Link>
 
         {done ? (
-          <div className="rounded-2xl border border-border bg-white p-8 text-center shadow-sm">
+          <div className="rounded-2xl border border-border bg-card p-8 text-center">
             <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-full bg-emerald-100">
               <CheckCircle className="size-7 text-emerald-600" />
             </div>
             <h2 className="font-serif text-2xl font-semibold">Senha redefinida!</h2>
-            <p className="mt-2 text-sm text-brand-900/60">
+            <p className="mt-2 text-sm text-brand-900/70">
               Sua senha foi atualizada. Redirecionando para o login...
             </p>
           </div>
         ) : (
           <>
             <h1 className="font-serif text-3xl font-semibold">Nova senha</h1>
-            <p className="mt-2 text-brand-900/60">Escolha uma nova senha para sua conta.</p>
+            <p className="mt-2 text-brand-900/70">Escolha uma nova senha para sua conta.</p>
 
             <form onSubmit={onSubmit} className="mt-8 space-y-5">
               <div>
-                <label htmlFor="password" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-brand-900/60">
+                <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-brand-900/70">
                   Nova senha
                 </label>
                 <div className="relative">
-                  <Lock className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-brand-900/40" />
+                  <Lock className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-brand-900/70" />
                   <input
                     id="password"
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Mínimo 6 caracteres"
-                    className="h-12 w-full rounded-xl border border-border bg-white pl-11 pr-4 text-sm placeholder:text-brand-900/30 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    className="h-12 w-full rounded-xl border border-border bg-card pl-11 pr-4 text-sm placeholder:text-brand-900/50 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="confirm-password" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-brand-900/60">
+                <label htmlFor="confirm-password" className="mb-1.5 block text-sm font-medium text-brand-900/70">
                   Confirmar nova senha
                 </label>
                 <div className="relative">
-                  <Lock className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-brand-900/40" />
+                  <Lock className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-brand-900/70" />
                   <input
                     id="confirm-password"
                     type="password"
                     value={confirm}
                     onChange={(e) => setConfirm(e.target.value)}
                     placeholder="Repita a senha"
-                    className="h-12 w-full rounded-xl border border-border bg-white pl-11 pr-4 text-sm placeholder:text-brand-900/30 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    className="h-12 w-full rounded-xl border border-border bg-card pl-11 pr-4 text-sm placeholder:text-brand-900/50 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                   />
                 </div>
               </div>
@@ -126,7 +124,7 @@ function ResetPasswordPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 text-sm font-semibold text-white shadow-lg shadow-brand-600/20 transition-all hover:bg-brand-500 disabled:opacity-70"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-action text-sm font-semibold text-white transition-all hover:bg-action-hover disabled:opacity-70"
               >
                 {loading ? <Loader2 className="size-4 animate-spin" /> : null}
                 {loading ? "Salvando..." : "Redefinir senha"}
@@ -135,7 +133,7 @@ function ResetPasswordPage() {
 
             <Link
               to="/"
-              className="mt-6 flex items-center justify-center gap-2 text-sm font-semibold text-brand-600 hover:underline"
+              className="mt-6 flex items-center justify-center gap-2 text-sm font-semibold text-brand-700 hover:underline"
             >
               <ArrowLeft className="size-4" /> Voltar ao login
             </Link>

@@ -62,8 +62,8 @@ function SettingsPage() {
               onClick={() => setActive(s.id)}
               className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-all ${
                 active === s.id
-                  ? "bg-brand-100 text-brand-600"
-                  : "text-brand-900/60 hover:bg-brand-50"
+                  ? "bg-brand-100 text-brand-700"
+                  : "text-brand-900/70 hover:bg-brand-50"
               }`}
             >
               <s.icon className="size-4" />
@@ -72,9 +72,9 @@ function SettingsPage() {
           ))}
         </nav>
 
-        <div className="rounded-3xl border border-border bg-card p-6 shadow-sm md:p-8">
+        <div className="rounded-3xl border border-border bg-card p-6 md:p-8">
           {loadingSettings ? (
-            <div className="flex items-center justify-center py-16 text-brand-900/40">
+            <div className="flex items-center justify-center py-16 text-brand-900/70">
               <Loader2 className="size-6 animate-spin" />
             </div>
           ) : (
@@ -146,7 +146,7 @@ function PerfilSection() {
 
   if (fetching) {
     return (
-      <div className="flex items-center justify-center py-16 text-brand-900/40">
+      <div className="flex items-center justify-center py-16 text-brand-900/70">
         <Loader2 className="size-6 animate-spin" />
       </div>
     );
@@ -162,15 +162,15 @@ function PerfilSection() {
   return (
     <form onSubmit={save}>
       <h2 className="mb-1 font-serif text-2xl font-semibold">Perfil</h2>
-      <p className="mb-8 text-sm text-brand-900/50">Informações do seu estúdio e da sua conta.</p>
+      <p className="mb-8 text-sm text-brand-900/70">Informações do seu estúdio e da sua conta.</p>
 
       <div className="mb-8 flex items-center gap-5">
-        <div className="flex size-20 items-center justify-center rounded-full bg-brand-100 font-serif text-2xl font-semibold text-brand-600">
+        <div className="flex size-20 items-center justify-center rounded-full bg-brand-100 font-serif text-2xl font-semibold text-brand-700">
           {initials}
         </div>
         <div>
           <p className="text-sm font-semibold">{user?.name}</p>
-          <p className="mt-1 text-xs text-brand-900/50">{user?.email}</p>
+          <p className="mt-1 text-xs text-brand-900/70">{user?.email}</p>
         </div>
       </div>
 
@@ -197,7 +197,7 @@ function PerfilSection() {
       <button
         type="submit"
         disabled={loading}
-        className="mt-8 flex h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-sm font-semibold text-white shadow-lg shadow-brand-600/20 hover:bg-brand-500 disabled:opacity-70"
+        className="mt-8 flex h-11 items-center justify-center gap-2 rounded-xl bg-action px-6 text-sm font-semibold text-white hover:bg-action-hover disabled:opacity-70"
       >
         {loading && <Loader2 className="size-4 animate-spin" />}
         {loading ? "Salvando..." : "Salvar alterações"}
@@ -290,7 +290,7 @@ function WhatsAppConnection() {
       <h3 className="mb-1 font-semibold">Conexão WhatsApp</h3>
 
       {status === "loading" && (
-        <div className="flex items-center gap-2 text-sm text-brand-900/50">
+        <div className="flex items-center gap-2 text-sm text-brand-900/70">
           <Loader2 className="size-4 animate-spin" /> Verificando...
         </div>
       )}
@@ -313,13 +313,13 @@ function WhatsAppConnection() {
 
       {status === "disconnected" && !qr && (
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm text-brand-900/40">
+          <div className="flex items-center gap-2 text-sm text-brand-900/70">
             <WifiOff className="size-4" /> Não conectado
           </div>
           <button
             onClick={handleConnect}
             disabled={connecting}
-            className="flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow shadow-brand-600/20 hover:bg-brand-500 disabled:opacity-60"
+            className="flex items-center gap-1.5 rounded-xl bg-action px-4 py-2 text-xs font-semibold text-white hover:bg-action-hover disabled:opacity-60"
           >
             {connecting && <Loader2 className="size-3 animate-spin" />}
             {connecting ? "Aguarde..." : "Conectar WhatsApp"}
@@ -329,13 +329,13 @@ function WhatsAppConnection() {
 
       {qr && (
         <div className="mt-4 flex flex-col items-center gap-3">
-          <p className="text-sm text-brand-900/60">Escaneie com o WhatsApp do celular</p>
+          <p className="text-sm text-brand-900/70">Escaneie com o WhatsApp do celular</p>
           <img
             src={qr}
             alt="QR Code WhatsApp"
             className="size-56 rounded-xl border border-border"
           />
-          <p className="text-xs text-brand-900/40">Aguardando leitura...</p>
+          <p className="text-xs text-brand-900/70">Aguardando leitura...</p>
         </div>
       )}
     </div>
@@ -384,10 +384,10 @@ function WhatsAppSection({
         />
       </div>
       <h3 className="mb-1 font-semibold">Mensagens automáticas</h3>
-      <p className="mb-2 text-sm text-brand-900/50">
+      <p className="mb-2 text-sm text-brand-900/70">
         Personalize o texto enviado automaticamente para suas clientes.
       </p>
-      <p className="mb-8 text-xs text-brand-900/40">
+      <p className="mb-8 text-xs text-brand-900/70">
         Variáveis disponíveis: <code className="rounded bg-brand-50 px-1">{"{nome}"}</code>{" "}
         <code className="rounded bg-brand-50 px-1">{"{servico}"}</code>{" "}
         <code className="rounded bg-brand-50 px-1">{"{data}"}</code>{" "}
@@ -421,7 +421,7 @@ function WhatsAppSection({
       <button
         onClick={save}
         disabled={saving}
-        className="mt-8 flex h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-sm font-semibold text-white shadow-lg shadow-brand-600/20 hover:bg-brand-500 disabled:opacity-70"
+        className="mt-8 flex h-11 items-center justify-center gap-2 rounded-xl bg-action px-6 text-sm font-semibold text-white hover:bg-action-hover disabled:opacity-70"
       >
         {saving && <Loader2 className="size-4 animate-spin" />}
         {saving ? "Salvando..." : "Salvar mensagens"}
@@ -440,7 +440,7 @@ function PreferencesSection({
   return (
     <div>
       <h2 className="mb-1 font-serif text-2xl font-semibold">Preferências</h2>
-      <p className="mb-8 text-sm text-brand-900/50">Ajuste o funcionamento do StudioFlow.</p>
+      <p className="mb-8 text-sm text-brand-900/70">Ajuste o funcionamento do StudioFlow.</p>
 
       <div className="space-y-3">
         <Toggle
@@ -477,7 +477,7 @@ function Toggle({
         className={`relative h-6 w-11 rounded-full transition-colors ${value ? "bg-brand-500" : "bg-brand-200"}`}
       >
         <div
-          className={`absolute top-0.5 size-5 rounded-full bg-white shadow-sm transition-transform ${
+          className={`absolute top-0.5 size-5 rounded-full bg-white transition-transform ${
             value ? "translate-x-5" : "translate-x-0.5"
           }`}
         />
@@ -489,7 +489,7 @@ function Toggle({
 function Field({ label, children }: Readonly<{ label: string; children: React.ReactNode }>) {
   return (
     <div>
-      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-brand-900/60">
+      <label className="mb-1.5 block text-sm font-medium text-brand-900/70">
         {label}
       </label>
       {children}

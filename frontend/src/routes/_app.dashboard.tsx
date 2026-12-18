@@ -1,19 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { PageHeader, PrimaryButton, SecondaryButton } from "@/components/AppShell";
+import { Cilios } from "@/components/Cilios";
 import { dashboardApi, authApi, appointmentsApi } from "@/lib/api";
 import type { DashboardData, Appointment } from "@/lib/api";
 import { statusStyles, statusLabels } from "@/lib/mock-data";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Calendar,
-  TrendingUp,
-  Users,
-  DollarSign,
-  MessageCircle,
-  ArrowRight,
-  Loader2,
-} from "lucide-react";
+import { MessageCircle, ArrowRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import dicas from "@/lib/dicas.json";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
@@ -54,7 +47,7 @@ function Dashboard() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center text-brand-900/40">
+      <div className="flex min-h-[60vh] items-center justify-center text-brand-900/70">
         <Loader2 className="size-8 animate-spin" />
       </div>
     );
@@ -65,34 +58,22 @@ function Dashboard() {
   const { stats, revenueWeek, popularServices } = data;
   const maxRev = Math.max(...revenueWeek.map((d) => d.value), 1);
 
-  const kpis = [
-    {
-      label: "Atendimentos hoje",
-      value: stats.todayAppointments,
-      icon: Calendar,
-      trend: "hoje",
-      trendUp: true,
-    },
-    {
-      label: "Próximos agendamentos",
-      value: stats.upcoming,
-      icon: TrendingUp,
-      trend: "esta semana",
-      trendUp: true,
-    },
+  const real = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
+  const horaAgora = new Date().toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  });
+  const proxima = todayApts
+    .filter((a) => a.time >= horaAgora && (a.status === "confirmado" || a.status === "aguardando"))
+    .sort((a, b) => a.time.localeCompare(b.time))[0];
+  const numeros = [
+    { label: "Faturamento de hoje", value: real(stats.estimatedRevenue) },
+    { label: "Próximos agendamentos", value: stats.upcoming },
     {
       label: "Clientes cadastradas",
       value: stats.totalClients,
-      icon: Users,
-      trend: `+${stats.newClients} este mês`,
-      trendUp: true,
-    },
-    {
-      label: "Faturamento hoje",
-      value: `R$ ${stats.estimatedRevenue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`,
-      icon: DollarSign,
-      trend: `R$ ${stats.weekRevenue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} na semana`,
-      trendUp: true,
+      extra: stats.newClients > 0 ? `${stats.newClients} novas este mês` : undefined,
     },
   ];
 
@@ -103,7 +84,7 @@ function Dashboard() {
         subtitle={
           <>
             Hoje você tem{" "}
-            <span className="font-semibold text-brand-600">{todayApts.length} agendamentos</span>.
+            <span className="font-semibold text-brand-700">{todayApts.length} agendamentos</span>.
             Tudo sob controle.
           </>
         }
@@ -119,26 +100,32 @@ function Dashboard() {
         }
       />
 
-      {/* KPIs */}
-      <div className="mb-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {kpis.map((k, i) => (
-          <div
-            key={k.label}
-            className="animate-float-in rounded-3xl border border-border bg-card p-6 shadow-sm transition-all hover:shadow-md"
-            style={{ animationDelay: `${i * 60}ms` }}
-          >
-            <div className="mb-3 flex items-center justify-between">
-              <p className="text-sm font-medium text-brand-900/60">{k.label}</p>
-              <div className="flex size-9 items-center justify-center rounded-xl bg-brand-100 text-brand-600">
-                <k.icon className="size-4" />
-              </div>
+      {/* proxima cliente + numeros do dia */}
+      <div className="mb-10 grid overflow-hidden rounded-3xl border border-border bg-card lg:grid-cols-[1.15fr_2fr]">
+        <div className="relative overflow-hidden bg-capa p-6 text-capa-texto">
+          <Cilios className="absolute -right-10 -top-3 w-52 text-brand-500/35" />
+          <p className="relative text-sm">Próxima cliente</p>
+          {proxima ? (
+            <div className="relative mt-2">
+              <p className="font-serif text-4xl font-semibold text-white">{proxima.time}</p>
+              <p className="mt-2 font-semibold text-white">{proxima.client_name}</p>
+              <p className="text-sm">{proxima.service_name}</p>
             </div>
-            <h3 className="font-serif text-3xl font-semibold">{k.value}</h3>
-            <p className="mt-2 text-xs font-medium text-emerald-600">
-              <span>↑</span> {k.trend}
+          ) : (
+            <p className="relative mt-2 max-w-56 font-serif text-2xl font-semibold text-white">
+              Ninguém mais por hoje
             </p>
-          </div>
-        ))}
+          )}
+        </div>
+        <dl className="grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          {numeros.map((n) => (
+            <div key={n.label} className="flex flex-wrap items-center justify-between gap-x-4 px-6 py-4 sm:flex-col sm:flex-nowrap sm:items-start sm:justify-center sm:py-6">
+              <dt className="text-sm text-brand-900/70">{n.label}</dt>
+              <dd className="mt-1 font-serif text-[1.7rem] font-semibold leading-tight">{n.value}</dd>
+              {n.extra && <dd className="mt-1 w-full text-sm text-brand-700">{n.extra}</dd>}
+            </div>
+          ))}
+        </dl>
       </div>
 
       <div className="grid grid-cols-1 gap-8 xl:grid-cols-3">
@@ -148,7 +135,7 @@ function Dashboard() {
             <h2 className="font-serif text-xl font-semibold">Atendimentos de hoje</h2>
             <Link
               to="/agenda"
-              className="flex items-center gap-1 text-sm font-semibold text-brand-600 hover:underline"
+              className="flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline"
             >
               Ver todos <ArrowRight className="size-3.5" />
             </Link>
@@ -157,78 +144,68 @@ function Dashboard() {
           {todayApts.length === 0 ? (
             <EmptyState />
           ) : (
-            <div className="space-y-4">
-              {todayApts.map((a, i) => (
-                <div
-                  key={a.id}
-                  className="group flex animate-float-in flex-col gap-4 rounded-2xl border border-border bg-card p-5 transition-all hover:border-brand-300 hover:shadow-md md:flex-row md:items-center md:gap-6"
-                  style={{ animationDelay: `${i * 60}ms` }}
-                >
-                  <div className="flex items-center gap-4 md:flex-col md:items-center md:gap-0 md:min-w-16 md:text-center">
-                    <p className="font-serif text-2xl font-bold md:text-lg">{a.time}</p>
-                    <p className="text-xs uppercase tracking-tight text-brand-900/40">
-                      {a.duration} min
+            <ul className="divide-y divide-border border-y border-border">
+              {todayApts.map((a) => (
+                <li key={a.id} className="flex items-center gap-4 py-4 md:gap-6">
+                  <div className="w-16 shrink-0">
+                    <p className="font-serif text-xl font-semibold">{a.time}</p>
+                    <p className="text-sm text-brand-900/70">{a.duration} min</p>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className={a.status === "cancelado" ? "font-semibold line-through" : "font-semibold"}>
+                      {a.client_name}
                     </p>
+                    <p className="truncate text-sm text-brand-900/70">{a.service_name}</p>
                   </div>
-                  <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-100 font-serif font-semibold text-brand-600">
-                    {a.clientInitials}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h4 className="font-semibold">{a.client_name}</h4>
-                    <p className="truncate text-sm text-brand-900/50">{a.service_name}</p>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 md:flex-col md:items-end">
-                    <span
-                      className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-tight ${statusStyles[a.status]}`}
+                  <span className={`rounded-md px-2.5 py-1 text-xs font-medium ${statusStyles[a.status]}`}>
+                    {statusLabels[a.status]}
+                  </span>
+                  {a.client_phone && (
+                    <a
+                      href={buildWhatsAppLink(
+                        a.client_phone,
+                        `Oi, ${a.client_name.split(" ")[0]}! 💕`,
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`WhatsApp de ${a.client_name}`}
+                      className="-mr-2 rounded-lg p-2 text-brand-700 hover:bg-brand-100"
                     >
-                      {statusLabels[a.status]}
-                    </span>
-                    {a.client_phone && (
-                      <a
-                        href={buildWhatsAppLink(
-                          a.client_phone,
-                          `Oi, ${a.client_name.split(" ")[0]}! 💕`,
-                        )}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-1 text-xs font-semibold text-brand-600/70 hover:text-brand-600"
-                      >
-                        <MessageCircle className="size-3" /> WhatsApp
-                      </a>
-                    )}
-                  </div>
-                </div>
+                      <MessageCircle className="size-5" />
+                    </a>
+                  )}
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </div>
 
         {/* Sidebar */}
         <div className="space-y-6">
           {/* Revenue chart */}
-          <div className="rounded-3xl border border-border bg-card p-6 shadow-sm">
+          <div className="rounded-3xl border border-border bg-card p-6">
             <div className="mb-1 flex items-center justify-between">
-              <h3 className="text-sm font-semibold uppercase tracking-wider text-brand-900">
+              <h3 className="text-base font-semibold text-brand-900">
                 Faturamento
               </h3>
-              <span className="text-xs font-semibold text-brand-600">7 dias</span>
+              <span className="text-xs font-semibold text-brand-700">7 dias</span>
             </div>
             <p className="mb-5 font-serif text-2xl font-semibold">
               R$ {stats.weekRevenue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
             </p>
-            <div className="flex h-32 items-end gap-2">
+            <div className="flex h-36 items-stretch gap-2">
               {revenueWeek.map((d) => (
-                <div key={d.day} className="group flex flex-1 flex-col items-center gap-2">
+                <div key={d.day} title={real(d.value)} className="group flex flex-1 flex-col items-center gap-2">
                   <div className="relative flex w-full flex-1 items-end">
                     <div
-                      className="w-full rounded-t-lg bg-gradient-to-t from-brand-300 to-brand-500 transition-all group-hover:from-brand-500 group-hover:to-brand-600"
+                      className="w-full rounded-t-sm bg-brand-500 transition-colors group-hover:bg-brand-600"
                       style={{
                         height: `${(d.value / maxRev) * 100}%`,
                         minHeight: d.value > 0 ? "4px" : "0",
                       }}
                     />
                   </div>
-                  <span className="text-[10px] font-medium text-brand-900/50">{d.day}</span>
+                  <span className="text-xs text-brand-900/70">{d.day}</span>
                 </div>
               ))}
             </div>
@@ -238,18 +215,18 @@ function Dashboard() {
           <DicaDoDia />
 
           {/* Popular services */}
-          <div className="rounded-3xl border border-border bg-card p-6 shadow-sm">
-            <h3 className="mb-4 text-sm font-semibold uppercase tracking-wider text-brand-900">
+          <div className="rounded-3xl border border-border bg-card p-6">
+            <h3 className="mb-4 text-base font-semibold text-brand-900">
               Serviços populares
             </h3>
             {popularServices.length === 0 ? (
-              <p className="text-sm text-brand-900/50">Nenhum agendamento ainda.</p>
+              <p className="text-sm text-brand-900/70">Nenhum agendamento ainda.</p>
             ) : (
               <div className="space-y-3">
                 {popularServices.map((s) => (
                   <div key={s.name} className="flex items-center justify-between text-sm">
                     <span>{s.name}</span>
-                    <span className="rounded-md bg-brand-100 px-2 py-0.5 text-xs font-bold text-brand-600">
+                    <span className="font-serif font-semibold">
                       {s.count}
                     </span>
                   </div>
@@ -266,11 +243,9 @@ function Dashboard() {
 function EmptyState() {
   return (
     <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-border bg-card p-12 text-center">
-      <div className="mb-4 flex size-16 items-center justify-center rounded-full bg-brand-100">
-        <Calendar className="size-7 text-brand-600" />
-      </div>
+      <Cilios className="mb-5 w-28 text-brand-500" />
       <h3 className="font-serif text-xl font-semibold">Nenhum atendimento hoje</h3>
-      <p className="mt-1 max-w-sm text-sm text-brand-900/50">
+      <p className="mt-1 max-w-sm text-sm text-brand-900/70">
         Aproveite para descansar ou criar um novo agendamento para preencher sua agenda.
       </p>
     </div>
@@ -282,15 +257,14 @@ function DicaDoDia() {
   const dica = dicas[new Date().getDate() % dicas.length];
 
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-brand-900 p-8 text-white dark:border dark:border-border dark:bg-card">
-      <div className="absolute -right-10 -bottom-10 size-40 rounded-full bg-brand-500/20 blur-3xl" />
+    <div className="rounded-3xl bg-brand-200 p-6">
       <div className="relative z-10">
-        <h3 className="mb-2 font-serif text-lg italic">Dica do dia</h3>
-        <p className="mb-4 text-sm leading-relaxed text-white/70">"{dica.curta}"</p>
-        {expandida && <p className="mb-4 text-sm leading-relaxed text-white/90">{dica.completa}</p>}
+        <h3 className="mb-2 font-serif text-lg font-semibold">Dica do dia</h3>
+        <p className="mb-4 text-sm leading-relaxed ">{dica.curta}</p>
+        {expandida && <p className="mb-4 text-sm leading-relaxed ">{dica.completa}</p>}
         <button
           onClick={() => setExpandida((v) => !v)}
-          className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold transition-colors hover:bg-white/20"
+          className="text-sm font-semibold underline decoration-brand-600 underline-offset-4 hover:decoration-2"
         >
           {expandida ? "Fechar" : "Ler mais"}
         </button>
